@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+.secrets/
+node_modules/
+coverage/
+dist/
+*.pem
+*.p12
+npm-debug.log*

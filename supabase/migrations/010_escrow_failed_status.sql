@@ -1,0 +1,1 @@
+ALTER TYPE escrow_status ADD VALUE IF NOT EXISTS 'FAILED';

@@ -1,0 +1,6 @@
+.env
+.env.*
+!.env.example
+.temp/
+*.pem
+*.p12
