@@ -35,12 +35,12 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - - name: Build release APK (split per ABI)
-        run: flutter build apk --release --split-per-abi
+      - name: Build release APK
+        run: flutter build apk --release
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: pickapp-android-apk
-          path: flutter/build/app/outputs/flutter-apk/*.apk
+          path: flutter/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
