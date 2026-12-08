@@ -26,6 +26,12 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>PickApp uses the camera to capture order pickup and delivery verification photos.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>PickApp uses your location to set delivery destinations and provide location context for delivery verification.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>PickApp accesses selected photos so you can add product, profile, and order verification images.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

@@ -19,25 +19,22 @@ import 'package:pickapp/features/rider/providers/rider_providers.dart';
 import 'package:pickapp/features/services/order_repository.dart';
 import 'package:pickapp/shared/models/order_model.dart';
 
-enum CustomerPaymentMethod { airtelMoney, mtnMomo, card }
+enum CustomerPaymentMethod { airtelMoney, mtnMomo }
 
 extension CustomerPaymentMethodLabel on CustomerPaymentMethod {
   String get label => switch (this) {
     CustomerPaymentMethod.airtelMoney => 'Airtel Money',
     CustomerPaymentMethod.mtnMomo => 'MTN MoMo',
-    CustomerPaymentMethod.card => 'Card',
   };
 
   String get databaseValue => switch (this) {
     CustomerPaymentMethod.airtelMoney => 'airtel_money',
     CustomerPaymentMethod.mtnMomo => 'mtn_momo',
-    CustomerPaymentMethod.card => 'card',
   };
 
   IconData get icon => switch (this) {
     CustomerPaymentMethod.airtelMoney => Icons.phone_android,
     CustomerPaymentMethod.mtnMomo => Icons.phone_android,
-    CustomerPaymentMethod.card => Icons.credit_card,
   };
 }
 
@@ -563,7 +560,6 @@ class _PaymentDeliveryScreenState extends ConsumerState<PaymentDeliveryScreen> {
       (total, item) => total + item.total,
     );
     final quote = _quoteFor(_location);
-    final total = subtotal + (quote?.deliveryFeeZmw ?? 0);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Payment & delivery')),
@@ -774,7 +770,7 @@ class _PaymentDeliveryScreenState extends ConsumerState<PaymentDeliveryScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Pay the vendor at pickup for your items and the rider at delivery for the delivery fee. This records your preferred method; it does not charge your account.',
+                  'Your selected mobile money method will pay for goods only. Pay the rider separately, directly at delivery; delivery fees are not charged in the app.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
@@ -815,7 +811,7 @@ class _PaymentDeliveryScreenState extends ConsumerState<PaymentDeliveryScreen> {
                     child: Column(
                       children: [
                         _PriceLine(
-                          label: 'Items · pay vendor at pickup',
+                          label: 'Goods · paid to vendor in app',
                           amount: subtotal,
                         ),
                         const SizedBox(height: 8),
@@ -849,15 +845,15 @@ class _PaymentDeliveryScreenState extends ConsumerState<PaymentDeliveryScreen> {
                         if (quote != null) ...[
                           const Divider(height: 22),
                           _PriceLine(
-                            label: 'Delivery fee · pay rider at delivery',
+                            label: 'Rider fee · pay separately outside app',
                             amount: quote.totalDeliveryFeeZmw,
                             isTotal: true,
                           ),
                         ],
                         const Divider(height: 22),
                         _PriceLine(
-                          label: 'Total',
-                          amount: total,
+                          label: 'In-app goods payment',
+                          amount: subtotal,
                           isTotal: true,
                         ),
                       ],
@@ -885,7 +881,7 @@ class _PaymentDeliveryScreenState extends ConsumerState<PaymentDeliveryScreen> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : Text(
-                        'Request a rider · K ${total.toStringAsFixed(2)}',
+                        'Pay vendor and request rider · K ${subtotal.toStringAsFixed(2)}',
                         style: Theme.of(context).textTheme.titleSmall?.copyWith(
                           color: Theme.of(context).colorScheme.onPrimary,
                           fontWeight: FontWeight.w600,

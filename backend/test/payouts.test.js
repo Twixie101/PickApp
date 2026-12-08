@@ -26,7 +26,7 @@ function payout(id, payeeType, status) {
 
 function makeRepository({
   order = { id: orderId, payment_status: 'paid', delivery_status: 'delivered' },
-  payouts = [payout('b4d3e340-3c9b-44af-a160-422ad9818070', 'rider', 'settled')],
+  payouts = [payout('b4d3e340-3c9b-44af-a160-422ad9818070', 'vendor', 'queued')],
   recipientPhones = {},
   adminAllowed = true,
 } = {}) {
@@ -192,7 +192,7 @@ test('missing provider configuration fails before claiming a payout', async () =
 });
 
 test('missing recipient details fail before any payout is claimed', async () => {
-  const repository = makeRepository({ recipientPhones: { rider: null } });
+  const repository = makeRepository({ recipientPhones: { vendor: null } });
   await withServer(repository, configuredEnv, successFetch(), async (baseUrl) => {
     const response = await fetch(`${baseUrl}/orders/${orderId}/release`, {
       method: 'POST',
@@ -204,13 +204,13 @@ test('missing recipient details fail before any payout is claimed', async () => 
   assert.equal(repository.calls.claims.length, 0);
 });
 
-test('zero-net payables close without a provider or recipient phone', async () => {
-  const zeroPayout = payout('b4d3e340-3c9b-44af-a160-422ad9818070', 'rider', 'settled');
+test('zero-net vendor payables close without a provider or recipient phone', async () => {
+  const zeroPayout = payout('b4d3e340-3c9b-44af-a160-422ad9818070', 'vendor', 'queued');
   zeroPayout.amount_zmw = '0.00';
   zeroPayout.net_amount_zmw = '0.00';
   const repository = makeRepository({
     payouts: [zeroPayout],
-    recipientPhones: { rider: null },
+    recipientPhones: { vendor: null },
   });
   let transfers = 0;
   await withServer(repository, {}, async () => {
@@ -229,7 +229,7 @@ test('zero-net payables close without a provider or recipient phone', async () =
   assert.equal(transfers, 0);
 });
 
-test('release transfers rider and vendor net amounts with stable idempotency keys', async () => {
+test('release transfers vendor goods net only and excludes the off-app rider fee', async () => {
   const repository = makeRepository({
     payouts: [
       payout('b4d3e340-3c9b-44af-a160-422ad9818070', 'rider', 'settled'),
@@ -251,18 +251,20 @@ test('release transfers rider and vendor net amounts with stable idempotency key
     });
     assert.equal(response.status, 200);
     const body = await response.json();
-    assert.deepEqual(body.payouts.map((item) => item.status), ['paid', 'paid']);
+    assert.deepEqual(body.payouts.map((item) => item.status), ['paid']);
   });
 
-  assert.equal(requests.length, 2);
-  assert.deepEqual(requests.map((request) => request.body.payeeType), ['rider', 'vendor']);
-  assert.ok(requests.every((request) => request.body.amount === 27.6));
-  assert.ok(requests.every((request) => request.body.currency === 'ZMW'));
-  assert.ok(requests.every((request) =>
-    request.options.headers['x-idempotency-key'] === request.body.idempotencyKey,
-  ));
-  assert.ok(repository.state.every((row) => row.status === 'paid'));
-  assert.equal(repository.state[0].disbursement_attempt, 1);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].body.payeeType, 'vendor');
+  assert.equal(requests[0].body.amount, 27.6);
+  assert.equal(requests[0].body.currency, 'ZMW');
+  assert.equal(
+    requests[0].options.headers['x-idempotency-key'],
+    requests[0].body.idempotencyKey,
+  );
+  assert.equal(repository.state[0].status, 'settled');
+  assert.equal(repository.state[0].disbursement_attempt, 0);
+  assert.equal(repository.state[1].status, 'paid');
 });
 
 test('payout provider and live mode select the matching Airtel endpoint', async () => {

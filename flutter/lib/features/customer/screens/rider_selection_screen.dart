@@ -113,6 +113,10 @@ class _RiderSelectionScreenState extends ConsumerState<RiderSelectionScreen> {
   @override
   Widget build(BuildContext context) {
     final riders = ref.watch(availableRidersProvider);
+    final goodsTotal = ref
+        .watch(cartProvider)
+        .values
+        .fold<double>(0, (total, item) => total + item.total);
     return Scaffold(
       appBar: AppBar(title: const Text('Choose an available rider')),
       body: riders.when(
@@ -190,7 +194,10 @@ class _RiderSelectionScreenState extends ConsumerState<RiderSelectionScreen> {
                             height: 20,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Text('Request selected rider'),
+                        : Text(
+                            'Pay vendor and request rider · '
+                            'K ${goodsTotal.toStringAsFixed(2)}',
+                          ),
                   ),
                 ),
               ),

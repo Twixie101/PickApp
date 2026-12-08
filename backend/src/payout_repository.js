@@ -49,8 +49,7 @@ export function createPayoutRepository(supabase) {
         .from('order_payouts')
         .select(payoutColumns)
         .eq('order_id', orderId)
-        .in('payee_type', ['rider', 'vendor'])
-        .order('payee_type', { ascending: true });
+        .eq('payee_type', 'vendor');
       if (error) throw error;
       return data ?? [];
     },
@@ -65,10 +64,10 @@ export function createPayoutRepository(supabase) {
           .maybeSingle();
         if (vendorError) throw vendorError;
         profileId = vendor?.owner_id;
-      } else if (payout.payee_type !== 'rider') {
+      } else {
         throw new ApiFailure(
           'unsupported_payout_recipient',
-          'This payout recipient type is not supported.',
+          'Only vendor goods payouts are disbursed through PickApp.',
           409,
         );
       }

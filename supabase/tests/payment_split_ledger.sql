@@ -1,6 +1,6 @@
 BEGIN;
 
-SELECT plan(21);
+SELECT plan(25);
 
 SELECT is(
   public.calculate_commission_zmw(123.45, 1000),
@@ -128,6 +128,49 @@ SELECT ok(
     'public.process_order_payout_webhook(text,text,uuid,text,text,text,jsonb)'
   ) IS NOT NULL,
   'payout callbacks use a service-role-only idempotent RPC'
+);
+
+SELECT ok(
+  POSITION(
+    'v_amount := ROUND(v_subtotal, 2)'
+    IN pg_get_functiondef(
+      'public.begin_order_payment(uuid,text,text,numeric)'::REGPROCEDURE
+    )
+  ) > 0
+  AND POSITION(
+    'v_subtotal + v_delivery_fee'
+    IN pg_get_functiondef(
+      'public.begin_order_payment(uuid,text,text,numeric)'::REGPROCEDURE
+    )
+  ) = 0,
+  'in-app payment initiation charges the goods subtotal and excludes rider fees'
+);
+
+SELECT ok(
+  POSITION(
+    'NEW.rider_payout_zmw'
+    IN pg_get_functiondef(
+      'public.queue_confirmed_order_payouts()'::REGPROCEDURE
+    )
+  ) = 0,
+  'delivery confirmation does not create an in-app rider payout'
+);
+
+SELECT ok(
+  POSITION(
+    'v_payout.payee_type <> ''vendor'''
+    IN pg_get_functiondef(
+      'public.claim_order_payout(uuid,text)'::REGPROCEDURE
+    )
+  ) > 0,
+  'the payout claim RPC only permits vendor goods proceeds'
+);
+
+SELECT ok(
+  TO_REGPROCEDURE(
+    'public.notify_paid_order_rider_assignment()'
+  ) IS NOT NULL,
+  'rider assignment notifications are dispatched after goods payment succeeds'
 );
 
 SELECT * FROM finish();

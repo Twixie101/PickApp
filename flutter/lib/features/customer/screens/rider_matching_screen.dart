@@ -19,6 +19,7 @@ import 'package:pickapp/shared/errors/app_failure.dart';
 import 'package:pickapp/shared/models/order_model.dart';
 import 'package:pickapp/shared/providers/theme_mode_provider.dart';
 import 'package:pickapp/shared/widgets/app_error_notice.dart';
+import 'package:uuid/uuid.dart';
 
 Widget _currencyDetailLine(BuildContext context, String label, String amount) {
   final theme = Theme.of(context);
@@ -81,12 +82,17 @@ class _RiderMatchingScreenState extends ConsumerState<RiderMatchingScreen>
   int _secondsRemaining = _matchingDuration.inSeconds;
   int _availabilityFailures = 0;
   bool _isRequesting = false;
+  bool _isRequestingPayment = false;
+  bool _paymentRequestAccepted = false;
+  bool _paymentRequestFailed = false;
+  bool _paymentCanCancel = false;
   bool _isCancelling = false;
   bool _noMatchingRidersFound = false;
   bool _hasExpandedSearch = false;
   bool _retryAvailabilitySearch = true;
   bool _didNavigateToTracking = false;
   String? _activeOrderScreenId;
+  String? _paymentIdempotencyKey;
   DateTime? _nextAvailabilitySearchAt;
 
   @override
@@ -210,6 +216,8 @@ class _RiderMatchingScreenState extends ConsumerState<RiderMatchingScreen>
         _noMatchingRidersFound = false;
       });
       _setActiveOrderScreen(orderIds.first);
+      _paymentIdempotencyKey = const Uuid().v4();
+      await _requestGoodsPayment(orderIds.first);
     } catch (error, stackTrace) {
       logAppError(
         error,
@@ -238,6 +246,66 @@ class _RiderMatchingScreenState extends ConsumerState<RiderMatchingScreen>
     } finally {
       _isRequesting = false;
       if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _requestGoodsPayment(String orderId) async {
+    if (_isRequestingPayment || !mounted) return;
+    final idempotencyKey = _paymentIdempotencyKey;
+    if (idempotencyKey == null) {
+      setState(() {
+        _paymentRequestFailed = true;
+        _errorMessage = 'The payment request could not be prepared. Retry.';
+      });
+      return;
+    }
+
+    setState(() {
+      _isRequestingPayment = true;
+      _paymentRequestFailed = false;
+      _paymentCanCancel = false;
+      _errorMessage = null;
+    });
+    try {
+      await ref
+          .read(orderRepositoryProvider)
+          .requestGoodsPayment(
+            paymentService: ref.read(mobileMoneyPaymentServiceProvider),
+            orderId: orderId,
+            provider: widget.paymentMethod,
+            goodsAmountZmw: widget.subtotal,
+            idempotencyKey: idempotencyKey,
+          );
+      if (mounted) {
+        setState(() => _paymentRequestAccepted = true);
+      }
+    } catch (error, stackTrace) {
+      final failure = AppFailure.from(error);
+      logAppError(
+        error,
+        stackTrace,
+        operation: 'payments.request_goods_only',
+        context: {
+          'orderId': orderId,
+          'provider': widget.paymentMethod,
+          'goodsAmountZmw': widget.subtotal,
+        },
+        includeCauseDetails: true,
+      );
+      if (failure.code == 'payment_declined') {
+        _paymentIdempotencyKey = const Uuid().v4();
+      }
+      if (mounted) {
+        setState(() {
+          _paymentRequestFailed = true;
+          _paymentCanCancel =
+              failure.code == 'payment_declined' ||
+              failure.code == 'payment_phone_missing';
+          _errorMessage = failure.message;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _isRequestingPayment = false);
     }
   }
 
@@ -312,7 +380,7 @@ class _RiderMatchingScreenState extends ConsumerState<RiderMatchingScreen>
             const SizedBox(height: 8),
             _currencyDetailLine(
               context,
-              'Items · pay vendor at pickup:',
+              'Goods · in-app payment to vendor:',
               'K ${widget.subtotal.toStringAsFixed(2)}',
             ),
             _currencyDetailLine(
@@ -329,13 +397,12 @@ class _RiderMatchingScreenState extends ConsumerState<RiderMatchingScreen>
               ),
             _currencyDetailLine(
               context,
-              'Delivery fee · pay rider at delivery:',
+              'Rider fee · pay separately outside the app:',
               'K ${widget.deliveryQuote.totalDeliveryFeeZmw.toStringAsFixed(0)}',
             ),
             const Divider(height: 24),
             Text(
-              'Total: K '
-              '${(widget.subtotal + widget.deliveryQuote.deliveryFeeZmw).toStringAsFixed(2)}',
+              'In-app goods payment: K ${widget.subtotal.toStringAsFixed(2)}',
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
@@ -464,7 +531,13 @@ class _RiderMatchingScreenState extends ConsumerState<RiderMatchingScreen>
             ),
             const SizedBox(height: 4),
             Text(
-              statusMessage,
+              _paymentRequestAccepted
+                  ? 'Goods payment submitted. The rider will be notified after payment is confirmed.'
+                  : _paymentRequestFailed
+                  ? 'Payment was not confirmed. Retry the goods payment; the rider has not been notified.'
+                  : _isRequestingPayment
+                  ? 'Submitting goods-only payment before notifying the rider...'
+                  : statusMessage,
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -620,6 +693,18 @@ class _RiderMatchingScreenState extends ConsumerState<RiderMatchingScreen>
                   color: Theme.of(context).colorScheme.error,
                 ),
               ),
+              if (orderId != null && _paymentRequestFailed)
+                FilledButton.icon(
+                  onPressed: _isRequestingPayment
+                      ? null
+                      : () => _requestGoodsPayment(orderId),
+                  icon: const Icon(Icons.refresh),
+                  label: Text(
+                    _isRequestingPayment
+                        ? 'Submitting payment...'
+                        : 'Retry goods payment',
+                  ),
+                ),
               if (orderId == null)
                 OutlinedButton.icon(
                   onPressed: _isRequesting
@@ -651,7 +736,14 @@ class _RiderMatchingScreenState extends ConsumerState<RiderMatchingScreen>
             if (orderId != null) _MatchingOrderState(orderId: orderId),
             const SizedBox(height: 18),
             OutlinedButton.icon(
-              onPressed: _isCancelling ? null : _cancelDelivery,
+              onPressed:
+                  _isCancelling ||
+                      _isRequestingPayment ||
+                      _paymentRequestAccepted ||
+                      (_orderId != null &&
+                          (!_paymentRequestFailed || !_paymentCanCancel))
+                  ? null
+                  : _cancelDelivery,
               icon: const Icon(Icons.close),
               label: _isCancelling
                   ? const Text('Cancelling...')

@@ -18,7 +18,10 @@ class AppConstants {
   static const String bucketDeliveryVerifications = 'delivery-verifications';
 
   // API endpoints
-  static const String apiBaseUrl = 'https://api.pickapp.local';
+  static const String apiBaseUrl = String.fromEnvironment(
+    'PICKAPP_API_BASE_URL',
+    defaultValue: 'https://api.pickapp.local',
+  );
 
   // Image compression
   static const int maxImageWidth = 1024;

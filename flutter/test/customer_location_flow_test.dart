@@ -118,13 +118,17 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('MTN MoMo'), findsOneWidget);
-      expect(find.text('Card'), findsOneWidget);
+      expect(find.text('Airtel Money'), findsOneWidget);
+      expect(
+        find.textContaining('Pay vendor and request rider · K 10.00'),
+        findsOneWidget,
+      );
       final paymentGroup = tester.widget<RadioGroup<CustomerPaymentMethod>>(
         find.byType(RadioGroup<CustomerPaymentMethod>),
       );
       expect(paymentGroup.groupValue, CustomerPaymentMethod.mtnMomo);
 
-      paymentGroup.onChanged(CustomerPaymentMethod.card);
+      paymentGroup.onChanged(CustomerPaymentMethod.airtelMoney);
       await tester.pump();
       expect(
         tester
@@ -132,15 +136,24 @@ void main() {
               find.byType(RadioGroup<CustomerPaymentMethod>),
             )
             .groupValue,
-        CustomerPaymentMethod.card,
+        CustomerPaymentMethod.airtelMoney,
       );
 
       await tester.scrollUntilVisible(
-        find.text('Total'),
+        find.text('Rider fee · pay separately outside app'),
         180,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('Total'), findsOneWidget);
+      expect(
+        find.text('Rider fee · pay separately outside app'),
+        findsOneWidget,
+      );
+      await tester.scrollUntilVisible(
+        find.text('In-app goods payment'),
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('In-app goods payment'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

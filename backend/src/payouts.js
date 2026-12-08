@@ -218,7 +218,8 @@ export function createPayoutRouter({ repository, env, fetchImpl = fetch }) {
         );
       }
 
-      const payouts = await repository.getPayouts(orderId);
+      const payouts = (await repository.getPayouts(orderId))
+        .filter((payout) => payout.payee_type === 'vendor');
       if (!Array.isArray(payouts) || payouts.length === 0) {
         throw new ApiFailure(
           'payouts_not_found',

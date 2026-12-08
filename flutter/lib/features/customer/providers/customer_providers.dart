@@ -1,7 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
 import 'package:pickapp/shared/errors/app_failure.dart';
 import 'package:pickapp/features/customer/models/cart_item.dart';
+import 'package:pickapp/features/customer/services/mobile_money_payment_service.dart';
 import 'package:pickapp/features/services/order_repository.dart';
+import 'package:pickapp/shared/constants/app_constants.dart';
 import 'package:pickapp/shared/models/order_model.dart';
 import 'package:pickapp/shared/models/user_model.dart';
 import 'package:pickapp/shared/services/supabase_storage_service.dart';
@@ -45,6 +48,17 @@ final availableRidersProvider = FutureProvider.autoDispose(
     operation: 'riders.load_available',
   ),
 );
+
+final mobileMoneyPaymentServiceProvider = Provider<MobileMoneyPaymentService>((
+  ref,
+) {
+  final client = http.Client();
+  ref.onDispose(client.close);
+  return MobileMoneyPaymentService(
+    client: client,
+    baseUrl: AppConstants.apiBaseUrl,
+  );
+});
 
 final cartProvider = StateProvider<Map<String, CartItem>>((ref) => const {});
 

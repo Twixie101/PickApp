@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:pickapp/features/customer/models/cart_item.dart';
+import 'package:pickapp/features/customer/services/mobile_money_payment_service.dart';
 import 'package:pickapp/features/customer/services/delivery_pricing.dart';
 import 'package:pickapp/shared/errors/app_failure.dart';
 import 'package:pickapp/shared/models/order_model.dart';
@@ -199,6 +200,42 @@ class OrderRepository {
       );
       rethrow;
     }
+  }
+
+  Future<Map<String, dynamic>> requestGoodsPayment({
+    required MobileMoneyPaymentService paymentService,
+    required String orderId,
+    required String provider,
+    required double goodsAmountZmw,
+    required String idempotencyKey,
+  }) async {
+    final user = _client.auth.currentUser;
+    final accessToken = _client.auth.currentSession?.accessToken;
+    if (user == null || accessToken == null || accessToken.isEmpty) {
+      throw StateError('Sign in before starting a payment.');
+    }
+    final profile = await _client
+        .from('profiles')
+        .select('phone')
+        .eq('id', user.id)
+        .maybeSingle();
+    final phone = profile?['phone'];
+    if (phone is! String || phone.trim().isEmpty) {
+      throw const AppFailure(
+        code: 'payment_phone_missing',
+        message:
+            'Add a mobile money phone number to your profile before paying.',
+      );
+    }
+
+    return paymentService.requestGoodsPayment(
+      accessToken: accessToken,
+      orderId: orderId,
+      provider: provider,
+      phone: phone.trim(),
+      goodsAmountZmw: goodsAmountZmw,
+      idempotencyKey: idempotencyKey,
+    );
   }
 
   Future<void> cancelCustomerOrderBatch(String orderId) async {
