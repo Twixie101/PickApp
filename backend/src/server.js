@@ -12,6 +12,8 @@ import {
   authenticatePaymentUser,
   authorizePaymentOrder,
 } from './payment_authorization.js';
+import { createPayoutRouter } from './payouts.js';
+import { createPayoutRepository } from './payout_repository.js';
 
 const {
   PORT = '3000',
@@ -30,6 +32,10 @@ if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
 const app = express();
 app.use(express.json({ limit: '1mb' }));
 const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+app.use(createPayoutRouter({
+  repository: createPayoutRepository(supabase),
+  env: process.env,
+}));
 const paymentCollectionLimit = createRateLimiter({
   limit: 5,
   windowMs: 60_000,
@@ -279,21 +285,6 @@ app.post('/webhooks/mtn-momo', (req, res, next) => {
 app.post('/webhooks/airtel-money', (req, res, next) => {
   handleCollectionWebhook(req, res, 'airtel_money', AIRTEL_MONEY_WEBHOOK_SECRET, 'x-airtel-signature')
     .catch(next);
-});
-
-app.post('/orders/:orderId/release', (req, _res, next) => {
-  if (!isUuid(req.params.orderId)) {
-    return next(
-      new ApiFailure('invalid_order_id', 'A valid order ID is required.', 400),
-    );
-  }
-  return next(
-    new ApiFailure(
-      'payout_routing_not_configured',
-      'Payouts are recorded in the split ledger but cannot be sent until PickApp has a contracted payout provider and recipient accounts.',
-      503,
-    ),
-  );
 });
 
 app.use((error, req, res, _next) => {

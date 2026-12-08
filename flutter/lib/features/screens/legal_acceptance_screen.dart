@@ -102,13 +102,6 @@ class _LegalAcceptanceScreenState extends State<LegalAcceptanceScreen> {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
               decoration: BoxDecoration(
                 color: Theme.of(context).colorScheme.surface,
-                boxShadow: const [
-                  BoxShadow(
-                    color: Colors.black12,
-                    blurRadius: 8,
-                    offset: Offset(0, -2),
-                  ),
-                ],
               ),
               child: SafeArea(
                 top: false,

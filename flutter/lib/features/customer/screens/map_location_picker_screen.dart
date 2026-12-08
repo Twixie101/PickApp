@@ -10,6 +10,8 @@ import 'package:pickapp/features/customer/services/delivery_pricing.dart';
 import 'package:pickapp/features/customer/services/place_search_service.dart';
 import 'package:pickapp/features/rider/providers/rider_providers.dart';
 import 'package:pickapp/shared/models/order_model.dart';
+import 'package:pickapp/core/theme/map_styles.dart';
+import 'package:pickapp/shared/widgets/map_markers/market_pickup_pin.dart';
 
 class MapLocationPickerScreen extends ConsumerStatefulWidget {
   const MapLocationPickerScreen({
@@ -280,11 +282,19 @@ class _MapLocationPickerScreenState
                     onPositionChanged: _onPositionChanged,
                   ),
                   children: [
-                    TileLayer(
-                      urlTemplate:
-                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                      userAgentPackageName: 'com.example.pickapp',
-                    ),
+                    MapStyles.forBrightness(theme.brightness),
+                    if (widget.pickupLocations.isNotEmpty)
+                      MarkerLayer(
+                        markers: [
+                          for (final pickup in widget.pickupLocations)
+                            MarketPickupPin(
+                              point: LatLng(
+                                pickup.location.latitude,
+                                pickup.location.longitude,
+                              ),
+                            ).build(context),
+                        ],
+                      ),
                     const RichAttributionWidget(
                       attributions: [
                         TextSourceAttribution('© OpenStreetMap contributors'),

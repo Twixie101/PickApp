@@ -1,10 +1,10 @@
 import 'dart:async';
 
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:latlong2/latlong.dart';
+import 'package:flutter/services.dart';
 import 'package:pickapp/features/auth/providers/auth_provider.dart';
 import 'package:pickapp/features/rider/providers/rider_providers.dart';
 import 'package:pickapp/features/rider/services/road_routing_service.dart';
@@ -14,9 +14,17 @@ import 'package:pickapp/features/customer/screens/order_chat_screen.dart';
 import 'package:pickapp/features/notifications/order_push_service.dart';
 import 'package:pickapp/features/widgets/geo_tagged_camera_widget.dart';
 import 'package:pickapp/shared/models/order_model.dart';
+import 'package:pickapp/features/customer/services/delivery_pricing.dart';
 import 'package:pickapp/shared/errors/app_failure.dart';
 import 'package:pickapp/shared/widgets/app_error_notice.dart';
 import 'package:pickapp/shared/widgets/pickapp_truck_loader.dart';
+import 'package:pickapp/shared/widgets/map_markers/animated_rider_marker.dart';
+import 'package:pickapp/shared/widgets/map_markers/customer_dropoff_pin.dart';
+import 'package:pickapp/shared/widgets/map_markers/map_motion.dart';
+import 'package:pickapp/core/theme/map_styles.dart';
+import 'package:pickapp/shared/widgets/map_markers/route_polyline.dart';
+import 'package:pickapp/core/theme/app_colors.dart';
+import 'package:pickapp/shared/widgets/map_markers/market_pickup_pin.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 LatLng? _riderLocation(RiderPresence? rider) {
@@ -106,6 +114,9 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
               currentUserId != null && currentUserId == order.riderId;
           final isCustomer =
               currentUserId != null && currentUserId == order.customerId;
+          final orderItems =
+              ref.watch(orderItemsProvider(order.id)).valueOrNull ??
+              const <OrderItem>[];
 
           return Column(
             children: [
@@ -114,6 +125,7 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
                 child: _TrackingMap(
                   order: order,
                   rider: rider,
+                  orderItems: orderItems,
                   routingService: ref.read(roadRoutingServiceProvider),
                 ),
               ),
@@ -551,27 +563,39 @@ class _CustomerProofActionsState extends ConsumerState<_CustomerProofActions> {
   }
 }
 
-class _TrackingMap extends StatefulWidget {
+class _TrackingMap extends ConsumerStatefulWidget {
   const _TrackingMap({
     required this.order,
     required this.rider,
+    required this.orderItems,
     required this.routingService,
   });
 
   final Order order;
   final RiderPresence? rider;
+  final List<OrderItem> orderItems;
   final RoadRoutingService routingService;
 
   @override
-  State<_TrackingMap> createState() => _TrackingMapState();
+  ConsumerState<_TrackingMap> createState() => _TrackingMapState();
 }
 
-class _TrackingMapState extends State<_TrackingMap> {
+class _TrackingMapState extends ConsumerState<_TrackingMap>
+    with SingleTickerProviderStateMixin {
   static const _rerouteDistanceMeters = 300.0;
   static const _minimumRouteInterval = Duration(seconds: 20);
 
   final _mapController = MapController();
+  late final AnimationController _movementController;
+  final List<LatLng> _traveledPoints = [];
+  List<VendorPickupLocation> _pickupLocations = const [];
+  LatLng? _movementFrom;
+  LatLng? _movementTo;
+  LatLng? _displayedRiderPoint;
+  double _headingRadians = 0;
   bool _mapReady = false;
+  bool _followRider = true;
+  bool _hasFramedRoute = false;
   bool _isRouting = false;
   bool _routeRefreshQueued = false;
   RoadRoute? _route;
@@ -579,10 +603,24 @@ class _TrackingMapState extends State<_TrackingMap> {
   LatLng? _lastRoutedFrom;
   DateTime? _lastRouteRequestedAt;
   int _routeRequestId = 0;
+  int _pickupRequestId = 0;
 
   @override
   void initState() {
     super.initState();
+    _displayedRiderPoint = _riderPoint(widget.rider);
+    _movementController =
+        AnimationController(
+            vsync: this,
+            duration: const Duration(milliseconds: 900),
+          )
+          ..addListener(_onMovementFrame)
+          ..addStatusListener((status) {
+            if (status == AnimationStatus.completed && _followRider) {
+              _fitRouteInView();
+            }
+          });
+    unawaited(_loadPickupLocations());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _requestRoute(force: true);
     });
@@ -599,14 +637,20 @@ class _TrackingMapState extends State<_TrackingMap> {
     final destinationChanged = destination != oldDestination;
     final stageChanged =
         widget.order.deliveryStatus != oldWidget.order.deliveryStatus;
-
-    if (_mapReady && riderPoint != null && riderMoved) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          _mapController.move(riderPoint, _mapController.camera.zoom);
-        }
-      });
+    final oldProductIds = oldWidget.orderItems
+        .map((item) => item.productId)
+        .toSet();
+    final newProductIds = widget.orderItems
+        .map((item) => item.productId)
+        .toSet();
+    if (widget.order.id != oldWidget.order.id ||
+        !oldProductIds.containsAll(newProductIds) ||
+        !newProductIds.containsAll(oldProductIds)) {
+      unawaited(_loadPickupLocations());
     }
+
+    if (riderMoved && riderPoint != null) _animateRiderTo(riderPoint);
+    if (riderPoint == null) _displayedRiderPoint = null;
     if (riderMoved || destinationChanged || stageChanged) {
       if (destinationChanged) {
         _route = null;
@@ -623,6 +667,113 @@ class _TrackingMapState extends State<_TrackingMap> {
         }
       });
     }
+  }
+
+  @override
+  void dispose() {
+    _movementController.dispose();
+    _mapController.dispose();
+    super.dispose();
+  }
+
+  void _animateRiderTo(LatLng nextPoint) {
+    final currentPoint = _displayedRiderPoint ?? _riderPoint(widget.rider);
+    if (currentPoint == null || currentPoint == nextPoint) {
+      _displayedRiderPoint = nextPoint;
+      return;
+    }
+
+    if (_traveledPoints.isEmpty ||
+        const Distance().as(
+              LengthUnit.Meter,
+              _traveledPoints.last,
+              currentPoint,
+            ) >
+            1) {
+      _traveledPoints.add(currentPoint);
+      if (_traveledPoints.length > 200) _traveledPoints.removeAt(0);
+    }
+    _movementFrom = currentPoint;
+    _movementTo = nextPoint;
+    _headingRadians = bearingRadiansBetween(currentPoint, nextPoint);
+    _movementController.forward(from: 0);
+  }
+
+  void _onMovementFrame() {
+    final from = _movementFrom;
+    final to = _movementTo;
+    if (from == null || to == null) return;
+    _displayedRiderPoint = interpolateLatLng(
+      from,
+      to,
+      Curves.easeInOut.transform(_movementController.value),
+    );
+    if (mounted) setState(() {});
+  }
+
+  void _handleMapReady() {
+    _mapReady = true;
+    _fitRouteInView();
+  }
+
+  void _handleMapPositionChanged(MapCamera camera, bool hasGesture) {
+    if (hasGesture) _followRider = false;
+  }
+
+  Future<void> _loadPickupLocations() async {
+    final requestId = ++_pickupRequestId;
+    final orderId = widget.order.id;
+    final vendorId = widget.order.vendorId;
+    final productIds = widget.orderItems
+        .map((item) => item.productId)
+        .where((id) => id.isNotEmpty)
+        .toSet();
+    if (productIds.isEmpty) return;
+    try {
+      final locations = await ref
+          .read(orderRepositoryProvider)
+          .loadVendorPickupLocations(productIds);
+      if (!mounted || requestId != _pickupRequestId) return;
+      setState(() {
+        _pickupLocations = locations
+            .where((location) => location.vendorId == vendorId)
+            .take(1)
+            .toList(growable: false);
+      });
+      if (_mapReady && !_hasFramedRoute) _fitRouteInView();
+    } catch (error, stackTrace) {
+      logAppError(
+        error,
+        stackTrace,
+        operation: 'tracking_map.load_pickup',
+        context: {'orderId': orderId},
+      );
+    }
+  }
+
+  void _fitRouteInView() {
+    if (!_mapReady) return;
+    final points = <LatLng>[
+      ..._traveledPoints,
+      ...?_route?.points,
+      for (final pickup in _pickupLocations)
+        LatLng(pickup.location.latitude, pickup.location.longitude),
+      if (_displayedRiderPoint case final point?) point,
+      if (_destinationPoint(widget.order) case final point?) point,
+    ];
+    if (points.length < 2) {
+      final point = _displayedRiderPoint ?? _destinationPoint(widget.order);
+      if (point != null) _mapController.move(point, 15);
+      return;
+    }
+    _mapController.fitCamera(
+      CameraFit.bounds(
+        bounds: LatLngBounds.fromPoints(points),
+        padding: const EdgeInsets.all(32),
+        maxZoom: 16,
+      ),
+    );
+    _hasFramedRoute = _route != null;
   }
 
   LatLng? _riderPoint(RiderPresence? rider) {
@@ -694,6 +845,11 @@ class _TrackingMapState extends State<_TrackingMap> {
             _route = route;
             _routeDestination = destination;
           });
+          if (!_hasFramedRoute) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) _fitRouteInView();
+            });
+          }
         } else {
           _routeRefreshQueued = true;
         }
@@ -765,31 +921,6 @@ class _TrackingMapState extends State<_TrackingMap> {
         (riderPoint != null && destination != null
             ? [riderPoint, destination]
             : const <LatLng>[]);
-    final markers = <Marker>[
-      if (riderPoint != null)
-        Marker(
-          point: riderPoint,
-          width: 48,
-          height: 48,
-          child: Icon(
-            Icons.delivery_dining,
-            color: colorScheme.primary,
-            size: 38,
-          ),
-        ),
-      if (destination != null)
-        Marker(
-          point: destination,
-          width: 48,
-          height: 48,
-          child: Icon(
-            Icons.location_on,
-            color: colorScheme.secondary,
-            size: 38,
-          ),
-        ),
-    ];
-
     return Stack(
       children: [
         FlutterMap(
@@ -797,34 +928,48 @@ class _TrackingMapState extends State<_TrackingMap> {
           options: MapOptions(
             initialCenter: center,
             initialZoom: 14,
-            onMapReady: () => _mapReady = true,
+            onMapReady: _handleMapReady,
+            onPositionChanged: _handleMapPositionChanged,
           ),
           children: [
-            TileLayer(
-              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-              userAgentPackageName: 'com.example.pickapp',
-            ),
+            MapStyles.forBrightness(Theme.of(context).brightness),
             if (routePoints.length >= 2)
-              PolylineLayer(
-                polylines: [
-                  Polyline(
-                    points: routePoints,
-                    strokeWidth: 9,
-                    color: colorScheme.surfaceContainerHigh,
-                  ),
-                  Polyline(
-                    points: routePoints,
-                    strokeWidth: 6,
-                    color: colorScheme.primaryContainer,
-                  ),
-                  Polyline(
-                    points: routePoints,
-                    strokeWidth: 4,
-                    color: colorScheme.primary,
-                  ),
+              RoutePolylineLayer(
+                points: routePoints,
+                traveledPoints: _traveledPoints,
+              ),
+            AnimatedBuilder(
+              animation: _movementController,
+              builder: (context, _) => MarkerLayer(
+                markers: [
+                  if (_displayedRiderPoint case final point?)
+                    AnimatedRiderMarker(
+                      point: point,
+                      headingRadians: _headingRadians,
+                      avatarUrl: rider?.avatarUrl,
+                      isMoving:
+                          _movementController.isAnimating ||
+                          widget.order.deliveryStatus ==
+                              DeliveryStatus.inTransit,
+                      size: 48,
+                    ).build(),
+                  if (destination != null)
+                    CustomerDropoffPin(
+                      point: destination,
+                      showHalo:
+                          widget.order.deliveryStatus !=
+                          DeliveryStatus.delivered,
+                    ).build(context),
+                  for (final pickup in _pickupLocations)
+                    MarketPickupPin(
+                      point: LatLng(
+                        pickup.location.latitude,
+                        pickup.location.longitude,
+                      ),
+                    ).build(context),
                 ],
               ),
-            MarkerLayer(markers: markers),
+            ),
             const RichAttributionWidget(
               attributions: [
                 TextSourceAttribution('© OpenStreetMap contributors'),
@@ -952,6 +1097,21 @@ class _TrackingMapState extends State<_TrackingMap> {
               ),
             ),
           ),
+        Positioned(
+          right: 12,
+          bottom: 12,
+          child: FloatingActionButton.small(
+            heroTag: 'tracking-recenter-${widget.order.id}',
+            tooltip: 'Recenter on Rider',
+            backgroundColor: AppColors.darkPine,
+            foregroundColor: AppColors.sageMint,
+            onPressed: () {
+              _followRider = true;
+              _fitRouteInView();
+            },
+            child: const Icon(Icons.my_location),
+          ),
+        ),
       ],
     );
   }

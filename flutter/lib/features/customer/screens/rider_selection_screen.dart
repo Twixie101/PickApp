@@ -148,29 +148,32 @@ class _RiderSelectionScreenState extends ConsumerState<RiderSelectionScreen> {
           return Column(
             children: [
               Expanded(
-                child: ListView.builder(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: availableRiders.length,
-                  itemBuilder: (context, index) {
-                    final rider = availableRiders[index];
-                    return Card(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      child: RadioListTile<String>(
-                        value: rider.riderId,
-                        groupValue: _selectedRiderId,
-                        onChanged: _submitting
-                            ? null
-                            : (value) =>
-                                  setState(() => _selectedRiderId = value),
-                        title: Text(rider.displayName),
-                        subtitle: const Text('Available for a delivery'),
-                        secondary: Icon(
-                          Icons.delivery_dining,
-                          color: Theme.of(context).colorScheme.primary,
-                        ),
-                      ),
-                    );
+                child: RadioGroup<String>(
+                  groupValue: _selectedRiderId,
+                  onChanged: (value) {
+                    if (!_submitting && value != null) {
+                      setState(() => _selectedRiderId = value);
+                    }
                   },
+                  child: ListView.builder(
+                    padding: const EdgeInsets.all(16),
+                    itemCount: availableRiders.length,
+                    itemBuilder: (context, index) {
+                      final rider = availableRiders[index];
+                      return Card(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        child: RadioListTile<String>(
+                          value: rider.riderId,
+                          title: Text(rider.displayName),
+                          subtitle: const Text('Available for a delivery'),
+                          secondary: Icon(
+                            Icons.delivery_dining,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                 ),
               ),
               SafeArea(

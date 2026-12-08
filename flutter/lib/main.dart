@@ -13,7 +13,7 @@ import 'shared/constants/app_constants.dart';
 import 'features/screens/app.dart';
 import 'shared/errors/app_failure.dart';
 import 'shared/providers/theme_mode_provider.dart';
-import 'shared/theme/app_theme.dart';
+import 'core/theme/app_theme.dart';
 import 'shared/widgets/app_error_notice.dart';
 import 'shared/widgets/pickapp_truck_loader.dart';
 

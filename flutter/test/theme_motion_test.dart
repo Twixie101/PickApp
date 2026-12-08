@@ -11,27 +11,38 @@ void main() {
   });
 
   testWidgets(
-    'themes expose the emerald night palette and bundled typography',
+    'themes expose the forest and sage palette and bundled typography',
     (tester) async {
-      expect(AppTheme.light.colorScheme.primary, AppColors.primaryEmerald);
+      expect(AppTheme.light.useMaterial3, isTrue);
+      expect(AppColors.obsidianGreen, const Color(0xFF051F20));
+      expect(AppColors.darkPine, const Color(0xFF0B2B26));
+      expect(AppColors.evergreenSlate, const Color(0xFF163832));
+      expect(AppColors.forestEmerald, const Color(0xFF235347));
+      expect(AppColors.sageMint, const Color(0xFF8EB69B));
+      expect(AppColors.paleHoneydew, const Color(0xFFDAF1DE));
+      expect(AppTheme.light.colorScheme.primary, AppColors.forestEmerald);
       expect(AppTheme.light.scaffoldBackgroundColor, AppColors.lightBackground);
+      expect(AppTheme.light.colorScheme.onSurface, AppColors.obsidianGreen);
       expect(AppTheme.dark.scaffoldBackgroundColor, AppColors.canvas);
       expect(AppTheme.dark.colorScheme.surface, AppColors.cardSurface);
       expect(
         AppTheme.dark.colorScheme.surfaceContainerHigh,
         AppColors.elevatedSurface,
       );
-      expect(AppTheme.dark.colorScheme.outline, AppColors.border);
-      expect(AppTheme.dark.colorScheme.primary, const Color(0xFF10B981));
-      expect(AppTheme.dark.colorScheme.secondary, const Color(0xFFF59E0B));
-      expect(AppTheme.dark.colorScheme.onPrimary, const Color(0xFF05110C));
+      expect(
+        AppTheme.dark.colorScheme.outline,
+        AppColors.evergreenSlate.withValues(alpha: 0.25),
+      );
+      expect(AppTheme.dark.colorScheme.primary, AppColors.forestEmerald);
+      expect(AppTheme.dark.colorScheme.secondary, AppColors.sageMint);
+      expect(AppTheme.dark.colorScheme.onPrimary, AppColors.paleHoneydew);
       expect(AppTheme.dark.colorScheme.onSurface, AppColors.primaryText);
       expect(AppTheme.dark.colorScheme.onSurfaceVariant, AppColors.mutedMint);
-      expect(AppTheme.dark.scaffoldBackgroundColor, const Color(0xFF07110E));
-      expect(AppTheme.dark.colorScheme.surface, const Color(0xFF0D1C17));
+      expect(AppTheme.dark.scaffoldBackgroundColor, AppColors.obsidianGreen);
+      expect(AppTheme.dark.colorScheme.surface, AppColors.darkPine);
       expect(
         AppTheme.dark.colorScheme.surfaceContainerHigh,
-        const Color(0xFF142922),
+        AppColors.evergreenSlate,
       );
       expect(
         AppTheme.dark.chipTheme.backgroundColor,
@@ -40,11 +51,21 @@ void main() {
       expect(AppTheme.dark.chipTheme.selectedColor, AppColors.deepEmerald);
       expect(
         AppTheme.dark.filledButtonTheme.style?.minimumSize?.resolve({})?.height,
-        56,
+        52,
       );
       expect(
         AppTheme.dark.bottomSheetTheme.modalBackgroundColor,
         AppColors.cardSurface,
+      );
+      expect(
+        AppTheme.dark.navigationBarTheme.backgroundColor,
+        AppColors.darkPine,
+      );
+      expect(
+        (AppTheme.dark.inputDecorationTheme.focusedBorder as OutlineInputBorder)
+            .borderSide
+            .width,
+        1.5,
       );
       expect(AppTheme.dark.textTheme.titleLarge?.fontFamily, contains('Sora'));
       expect(
