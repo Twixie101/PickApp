@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart' as google_maps;
 import 'package:latlong2/latlong.dart';
 import 'package:pickapp/features/customer/models/delivery_location.dart';
 import 'package:pickapp/shared/errors/app_failure.dart';
@@ -10,8 +10,7 @@ import 'package:pickapp/features/customer/services/delivery_pricing.dart';
 import 'package:pickapp/features/customer/services/place_search_service.dart';
 import 'package:pickapp/features/rider/providers/rider_providers.dart';
 import 'package:pickapp/shared/models/order_model.dart';
-import 'package:pickapp/core/theme/map_styles.dart';
-import 'package:pickapp/shared/widgets/map_markers/market_pickup_pin.dart';
+import 'package:pickapp/shared/widgets/pickapp_google_map.dart';
 
 class MapLocationPickerScreen extends ConsumerStatefulWidget {
   const MapLocationPickerScreen({
@@ -32,12 +31,12 @@ class MapLocationPickerScreen extends ConsumerStatefulWidget {
 
 class _MapLocationPickerScreenState
     extends ConsumerState<MapLocationPickerScreen> {
-  final _mapController = MapController();
   Timer? _reverseTimer;
   late LatLng _center;
+  LatLng? _cameraTarget;
   late String _address;
-  bool _mapReady = false;
   bool _isMoving = false;
+  bool _isProgrammaticCameraMove = false;
   bool _isResolving = false;
   bool _isFetchingLocation = false;
   bool _initialLocationConfirmed = true;
@@ -69,14 +68,12 @@ class _MapLocationPickerScreenState
     super.dispose();
   }
 
-  void _onPositionChanged(MapCamera camera, bool hasGesture) {
-    if (!hasGesture) return;
+  void _onCameraMoveStarted() {
+    if (_isProgrammaticCameraMove) return;
     _locationRequestId++;
     _initialLocationConfirmed = true;
     _isFetchingLocation = false;
     _retryCurrentLocation = false;
-    _center = camera.center;
-    _address = _formattedAddress(_center);
     _reverseTimer?.cancel();
     setState(() {
       _isMoving = true;
@@ -84,8 +81,21 @@ class _MapLocationPickerScreenState
       _lookupError = null;
       _locationFailureCode = null;
     });
+  }
+
+  void _onCameraMove(LatLng point) {
+    _center = point;
+  }
+
+  void _onCameraIdle() {
+    if (_isProgrammaticCameraMove) {
+      _isProgrammaticCameraMove = false;
+      return;
+    }
+    _address = _formattedAddress(_center);
+    _reverseTimer?.cancel();
     _reverseTimer = Timer(
-      const Duration(milliseconds: 1100),
+      const Duration(milliseconds: 500),
       () => unawaited(_resolveAddress(_center)),
     );
   }
@@ -181,8 +191,10 @@ class _MapLocationPickerScreenState
 
   void _showCurrentPoint(LatLng point, int requestId) {
     if (!mounted || requestId != _locationRequestId) return;
+    _isProgrammaticCameraMove = point != _center;
     setState(() {
       _center = point;
+      _cameraTarget = point;
       _address = _formattedAddress(point);
       _initialLocationConfirmed = true;
       _isMoving = false;
@@ -191,13 +203,7 @@ class _MapLocationPickerScreenState
       _retryCurrentLocation = false;
       _locationFailureCode = null;
     });
-    if (_mapReady) _mapController.move(point, 16);
     unawaited(_resolveAddress(point));
-  }
-
-  void _handleMapReady() {
-    _mapReady = true;
-    _mapController.move(_center, 16);
   }
 
   String _formattedAddress(LatLng point) =>
@@ -241,6 +247,20 @@ class _MapLocationPickerScreenState
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final pickupMarkers = <google_maps.Marker>{
+      for (final pickup in widget.pickupLocations)
+        google_maps.Marker(
+          markerId: google_maps.MarkerId('pickup-${pickup.vendorId}'),
+          position: google_maps.LatLng(
+            pickup.location.latitude,
+            pickup.location.longitude,
+          ),
+          icon: google_maps.BitmapDescriptor.defaultMarkerWithHue(
+            google_maps.BitmapDescriptor.hueGreen,
+          ),
+          infoWindow: const google_maps.InfoWindow(title: 'Store pickup'),
+        ),
+    };
     final quote = _initialLocationConfirmed
         ? const DeliveryPricingService().calculateQuote(
             pickupLocations: widget.pickupLocations,
@@ -273,34 +293,14 @@ class _MapLocationPickerScreenState
             child: Stack(
               alignment: Alignment.center,
               children: [
-                FlutterMap(
-                  mapController: _mapController,
-                  options: MapOptions(
-                    initialCenter: _center,
-                    initialZoom: 16,
-                    onMapReady: _handleMapReady,
-                    onPositionChanged: _onPositionChanged,
-                  ),
-                  children: [
-                    MapStyles.forBrightness(theme.brightness),
-                    if (widget.pickupLocations.isNotEmpty)
-                      MarkerLayer(
-                        markers: [
-                          for (final pickup in widget.pickupLocations)
-                            MarketPickupPin(
-                              point: LatLng(
-                                pickup.location.latitude,
-                                pickup.location.longitude,
-                              ),
-                            ).build(context),
-                        ],
-                      ),
-                    const RichAttributionWidget(
-                      attributions: [
-                        TextSourceAttribution('© OpenStreetMap contributors'),
-                      ],
-                    ),
-                  ],
+                PickAppGoogleMap(
+                  initialCenter: _center,
+                  cameraTarget: _cameraTarget,
+                  initialZoom: 16,
+                  markers: pickupMarkers,
+                  onCameraMoveStarted: _onCameraMoveStarted,
+                  onCameraMove: _onCameraMove,
+                  onCameraIdle: _onCameraIdle,
                 ),
                 IgnorePointer(
                   child: Padding(

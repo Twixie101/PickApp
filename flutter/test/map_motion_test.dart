@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:pickapp/core/theme/map_styles.dart';
 import 'package:pickapp/shared/widgets/map_markers/map_motion.dart';
 
 void main() {
@@ -43,18 +42,4 @@ void main() {
     expect(midpoint.latitude, 0);
     expect(midpoint.longitude.abs(), closeTo(180, 1e-8));
   });
-
-  test(
-    'map styles apply themed raster tiles without changing their source',
-    () {
-      final light = MapStyles.lightMode();
-      final dark = MapStyles.darkMode();
-
-      expect(light.urlTemplate, MapStyles.standardTileUrl);
-      expect(dark.urlTemplate, MapStyles.standardTileUrl);
-      expect(MapStyles.userAgent, 'com.tktech.pickapp');
-      expect(light.tileBuilder, isNotNull);
-      expect(dark.tileBuilder, isNotNull);
-    },
-  );
 }

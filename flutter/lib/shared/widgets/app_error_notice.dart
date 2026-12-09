@@ -29,19 +29,14 @@ class AppErrorNotice extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                failure.message,
-                style: TextStyle(color: messageColor),
-              ),
+              Text(failure.message, style: TextStyle(color: messageColor)),
               if (onAction != null) ...[
                 const SizedBox(height: 8),
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TextButton(
                     onPressed: onAction,
-                    style: TextButton.styleFrom(
-                      foregroundColor: messageColor,
-                    ),
+                    style: TextButton.styleFrom(foregroundColor: messageColor),
                     child: Text(failure.actionLabel),
                   ),
                 ),
@@ -55,10 +50,7 @@ class AppErrorNotice extends StatelessWidget {
     if (compact) return content;
     return Card(
       color: AppColors.errorBanner,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: content,
-      ),
+      child: Padding(padding: const EdgeInsets.all(16), child: content),
     );
   }
 }

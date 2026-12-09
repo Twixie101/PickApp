@@ -2,22 +2,21 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-final sharedPreferencesProvider = Provider<SharedPreferences?>(
-  (ref) => null,
-);
+final sharedPreferencesProvider = Provider<SharedPreferences?>((ref) => null);
 
-final themeModeProvider =
-    StateNotifierProvider<ThemeModeNotifier, ThemeMode>((ref) {
+final themeModeProvider = StateNotifierProvider<ThemeModeNotifier, ThemeMode>((
+  ref,
+) {
   return ThemeModeNotifier(ref.watch(sharedPreferencesProvider));
 });
 
 class ThemeModeNotifier extends StateNotifier<ThemeMode> {
   ThemeModeNotifier(this._preferences)
-      : super(
-          (_preferences?.getBool(_darkModeKey) ?? true)
-              ? ThemeMode.dark
-              : ThemeMode.light,
-        );
+    : super(
+        (_preferences?.getBool(_darkModeKey) ?? true)
+            ? ThemeMode.dark
+            : ThemeMode.light,
+      );
 
   static const _darkModeKey = 'pickapp_dark_mode';
 

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
@@ -95,26 +96,58 @@ class _GeoTaggedCameraWidgetState extends State<GeoTaggedCameraWidget> {
 
     final serviceEnabled = await Geolocator.isLocationServiceEnabled();
     if (!serviceEnabled) {
-      throw Exception('Location services are disabled');
+      throw const AppFailure(
+        code: 'location_service_disabled',
+        message:
+            'Location services are off. Turn on device location and retry.',
+      );
     }
 
     var permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
     }
+    if (permission == LocationPermission.deniedForever) {
+      throw const AppFailure(
+        code: 'location_permission_blocked',
+        message:
+            'Location permission is blocked. Allow location access in app settings, then retry.',
+      );
+    }
     if (permission == LocationPermission.denied ||
-        permission == LocationPermission.deniedForever) {
-      throw Exception('Location permission is required');
+        permission == LocationPermission.unableToDetermine) {
+      throw const AppFailure(
+        code: 'location_permission_denied',
+        message:
+            'Location permission is required to verify delivery. Allow it and retry.',
+      );
     }
 
-    final position = await Geolocator.getCurrentPosition(
-      desiredAccuracy: LocationAccuracy.high,
-    );
-    return (
-      lat: position.latitude,
-      lon: position.longitude,
-      accuracy: position.accuracy,
-    );
+    try {
+      final position = await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.high,
+        timeLimit: const Duration(seconds: 15),
+      );
+      return (
+        lat: position.latitude,
+        lon: position.longitude,
+        accuracy: position.accuracy,
+      );
+    } on TimeoutException {
+      final fallback = await Geolocator.getLastKnownPosition();
+      if (fallback != null) {
+        return (
+          lat: fallback.latitude,
+          lon: fallback.longitude,
+          accuracy: fallback.accuracy,
+        );
+      }
+      throw const AppFailure(
+        code: 'location_timeout',
+        message:
+            'GPS is taking too long to acquire a fix. Move to an open area and retry.',
+      );
+    }
   }
 
   Future<File> _captureImageFile() async {
@@ -149,22 +182,25 @@ class _GeoTaggedCameraWidgetState extends State<GeoTaggedCameraWidget> {
 
     setState(() => _isUploading = true);
 
+    File? capturedImage;
+    File? compressedFile;
     try {
       final pos = await _resolvePosition();
-      final File image = await _captureImageFile();
+      capturedImage = await _captureImageFile();
       final capturedAt = DateTime.now().toUtc();
 
       final compressedPath = await ImageCompressor.compress(
-        image,
+        capturedImage,
         maxWidth: 1024,
         maxHeight: 1024,
         quality: 85,
       );
+      compressedFile = File(compressedPath);
 
       final photoPath = await SupabaseStorageService.uploadDeliveryProof(
         orderId: widget.orderId,
         verificationType: widget.verificationType,
-        file: File(compressedPath),
+        file: compressedFile,
         latitude: pos.lat,
         longitude: pos.lon,
         capturedAt: capturedAt,
@@ -188,6 +224,17 @@ class _GeoTaggedCameraWidgetState extends State<GeoTaggedCameraWidget> {
         ).showSnackBar(SnackBar(content: Text(AppFailure.from(e).message)));
       }
     } finally {
+      if (compressedFile != null &&
+          compressedFile.path != capturedImage?.path) {
+        try {
+          if (await compressedFile.exists()) await compressedFile.delete();
+        } catch (_) {}
+      }
+      if (capturedImage != null) {
+        try {
+          if (await capturedImage.exists()) await capturedImage.delete();
+        } catch (_) {}
+      }
       if (mounted) setState(() => _isUploading = false);
     }
   }

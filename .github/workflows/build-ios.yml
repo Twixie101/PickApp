@@ -63,9 +63,20 @@ jobs:
       - name: Build unsigned iOS app
         env:
           PICKAPP_API_BASE_URL: ${{ vars.PICKAPP_API_BASE_URL }}
+          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
         run: |
           set -euo pipefail
           api_base_url="${PICKAPP_API_BASE_URL:-https://api.pickapp.local}"
+          if [[ -z "$PICKAPP_API_BASE_URL" ]]; then
+            echo "::warning::PICKAPP_API_BASE_URL is not configured; falling back to https://api.pickapp.local."
+          fi
+          if [[ -n "$GOOGLE_MAPS_API_KEY" ]]; then
+            printf 'GOOGLE_MAPS_API_KEY = %s\n' "$GOOGLE_MAPS_API_KEY" \
+              > ios/Flutter/GoogleMaps.xcconfig
+            chmod 600 ios/Flutter/GoogleMaps.xcconfig
+          else
+            echo "::warning::GOOGLE_MAPS_API_KEY is not configured; Google Maps tiles will not load."
+          fi
           flutter build ios --release --no-codesign \
             --dart-define=FCM_ENABLED=${{ steps.firebase.outputs.enabled }} \
             --dart-define=PICKAPP_API_BASE_URL="$api_base_url"

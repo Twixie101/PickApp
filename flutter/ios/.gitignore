@@ -28,6 +28,7 @@ ServiceDefinitions.json
 Runner/GeneratedPluginRegistrant.*
 Runner/GoogleService-Info.plist
 Runner/*.entitlements.local
+Flutter/GoogleMaps.xcconfig
 
 # Exceptions to above rules.
 !default.mode1v3

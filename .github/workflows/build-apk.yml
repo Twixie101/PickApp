@@ -88,7 +88,24 @@ jobs:
       - name: Build release APK
         env:
           REQUIRE_ANDROID_RELEASE_SIGNING: ${{ github.event_name != 'pull_request' }}
-        run: flutter build apk --release --dart-define=FCM_ENABLED=true
+          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+          PICKAPP_API_BASE_URL: ${{ vars.PICKAPP_API_BASE_URL }}
+        run: |
+          set -euo pipefail
+          api_base_url="${PICKAPP_API_BASE_URL:-https://api.pickapp.local}"
+          if [[ -z "$PICKAPP_API_BASE_URL" ]]; then
+            echo "::warning::PICKAPP_API_BASE_URL is not configured; falling back to https://api.pickapp.local."
+          fi
+          if [[ -z "$GOOGLE_MAPS_API_KEY" ]]; then
+            echo "::warning::GOOGLE_MAPS_API_KEY is not configured; Google Maps tiles will not load."
+          fi
+          fcm_enabled="false"
+          if [[ -f android/app/google-services.json ]]; then
+            fcm_enabled="true"
+          fi
+          flutter build apk --release \
+            --dart-define=FCM_ENABLED="$fcm_enabled" \
+            --dart-define=PICKAPP_API_BASE_URL="$api_base_url"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

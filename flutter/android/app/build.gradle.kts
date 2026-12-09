@@ -30,9 +30,16 @@ val releaseSigningConfigured = releaseStoreFile != null &&
     releaseStorePassword != null &&
     releaseKeyAlias != null &&
     releaseKeyPassword != null
+val googleMapsApiKey = System.getenv("GOOGLE_MAPS_API_KEY")?.trim().orEmpty()
 val requireReleaseSigning =
     System.getenv("REQUIRE_ANDROID_RELEASE_SIGNING")
         ?.equals("true", ignoreCase = true) == true
+
+if (googleMapsApiKey.isEmpty()) {
+    logger.warn(
+        "GOOGLE_MAPS_API_KEY is not configured; Google Maps tiles will not load.",
+    )
+}
 
 if (!releaseSigningConfigured && requireReleaseSigning) {
     throw GradleException(
@@ -64,6 +71,7 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["GOOGLE_MAPS_API_KEY"] = googleMapsApiKey
     }
 
     signingConfigs {

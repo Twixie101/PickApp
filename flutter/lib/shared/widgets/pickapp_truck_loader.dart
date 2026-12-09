@@ -80,8 +80,8 @@ class _PickAppTruckLoaderState extends State<PickAppTruckLoader>
               widget.message!,
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           ],
         ],
@@ -164,7 +164,10 @@ class _TruckPainter extends CustomPainter {
     for (var index = 0; index < 7; index++) {
       final x = ((index * 48 - roadProgress * 350) % (_stageWidth + 48)) - 24;
       canvas.drawLine(
-          Offset(x, _roadY - 5), Offset(x + 14, _roadY - 5), dashPaint);
+        Offset(x, _roadY - 5),
+        Offset(x + 14, _roadY - 5),
+        dashPaint,
+      );
     }
   }
 

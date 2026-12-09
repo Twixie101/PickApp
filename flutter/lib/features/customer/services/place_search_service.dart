@@ -77,20 +77,18 @@ class PlaceSearchService {
         )
         .toList();
 
-    final response = await _client.get(
-      Uri.https(
-        'nominatim.openstreetmap.org',
-        '/search',
-        {
-          'format': 'jsonv2',
-          'q': '$trimmed, Lusaka, Zambia',
-          'countrycodes': 'zm',
-          'limit': '6',
-          'addressdetails': '1',
-        },
-      ),
-      headers: const {'User-Agent': _userAgent},
-    ).timeout(const Duration(seconds: 8));
+    final response = await _client
+        .get(
+          Uri.https('nominatim.openstreetmap.org', '/search', {
+            'format': 'jsonv2',
+            'q': '$trimmed, Lusaka, Zambia',
+            'countrycodes': 'zm',
+            'limit': '6',
+            'addressdetails': '1',
+          }),
+          headers: const {'User-Agent': _userAgent},
+        )
+        .timeout(const Duration(seconds: 8));
 
     if (response.statusCode != 200) {
       throw StateError('Place search returned ${response.statusCode}');
@@ -117,20 +115,18 @@ class PlaceSearchService {
   }
 
   Future<DeliveryLocation> reverseGeocode(LatLng point) async {
-    final response = await _client.get(
-      Uri.https(
-        'nominatim.openstreetmap.org',
-        '/reverse',
-        {
-          'format': 'jsonv2',
-          'lat': point.latitude.toStringAsFixed(6),
-          'lon': point.longitude.toStringAsFixed(6),
-          'zoom': '18',
-          'addressdetails': '1',
-        },
-      ),
-      headers: const {'User-Agent': _userAgent},
-    ).timeout(const Duration(seconds: 8));
+    final response = await _client
+        .get(
+          Uri.https('nominatim.openstreetmap.org', '/reverse', {
+            'format': 'jsonv2',
+            'lat': point.latitude.toStringAsFixed(6),
+            'lon': point.longitude.toStringAsFixed(6),
+            'zoom': '18',
+            'addressdetails': '1',
+          }),
+          headers: const {'User-Agent': _userAgent},
+        )
+        .timeout(const Duration(seconds: 8));
 
     if (response.statusCode != 200) {
       throw StateError('Address lookup returned ${response.statusCode}');

@@ -377,9 +377,7 @@ class RiderPayout {
 
   factory RiderPayout.fromJson(Map<String, dynamic> json) => RiderPayout(
     orderId: _toNullableString(json['order_id']),
-    grossAmountZmw: _toDouble(
-      json['gross_amount_zmw'] ?? json['amount_zmw'],
-    ),
+    grossAmountZmw: _toDouble(json['gross_amount_zmw'] ?? json['amount_zmw']),
     platformCutZmw: _toDouble(json['platform_cut_zmw']),
     netAmountZmw: _toDouble(json['net_amount_zmw'] ?? json['amount_zmw']),
     status: _toOptionalString(json['status']) ?? 'queued',

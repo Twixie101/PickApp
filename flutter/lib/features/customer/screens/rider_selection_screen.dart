@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
 import 'package:pickapp/features/customer/providers/customer_providers.dart';
 import 'package:pickapp/features/customer/services/delivery_pricing.dart';
 import 'package:pickapp/features/services/order_repository.dart';
@@ -55,6 +56,10 @@ class _RiderSelectionScreenState extends ConsumerState<RiderSelectionScreen> {
         pickupLocations: pickupLocations,
         dropoff: dropoff,
       );
+      final goodsTotal = cartItems.fold<double>(
+        0,
+        (total, item) => total + item.total,
+      );
       final orderIds = await repository.createCustomerOrders(
         quantities: widget.quantities,
         cartItems: cartItems,
@@ -64,6 +69,13 @@ class _RiderSelectionScreenState extends ConsumerState<RiderSelectionScreen> {
         longitude: dropoff.longitude,
         deliveryQuote: quote,
         paymentMethod: 'airtel_money',
+      );
+      await repository.requestGoodsPayment(
+        paymentService: ref.read(mobileMoneyPaymentServiceProvider),
+        orderId: orderIds.first,
+        provider: 'airtel_money',
+        goodsAmountZmw: goodsTotal,
+        idempotencyKey: const Uuid().v4(),
       );
       invalidateCustomerProductProviders(
         ref,

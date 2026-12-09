@@ -1,6 +1,10 @@
-import crypto from 'node:crypto';
 import express from 'express';
-import { ApiFailure, isUuid } from './errors.js';
+import {
+  ApiFailure,
+  isUuid,
+  validateHttpsUrl,
+  verifyHmacSignature,
+} from './errors.js';
 
 const providers = new Set(['mtn_momo', 'airtel_money']);
 const acceptedStatuses = new Map([
@@ -50,32 +54,16 @@ export function payoutConfiguration(env) {
     );
   }
 
-  let url;
-  try {
-    url = new URL(endpoint);
-  } catch {
-    throw new ApiFailure(
-      'payout_provider_configuration_invalid',
-      'The configured payout endpoint is not a valid URL.',
-      500,
-    );
-  }
-  if (
-    url.protocol !== 'https:' ||
-    url.username ||
-    url.password
-  ) {
-    throw new ApiFailure(
-      'payout_provider_configuration_invalid',
-      'Payout endpoints must use HTTPS and must not contain embedded credentials.',
-      500,
-    );
-  }
+  const validatedEndpoint = validateHttpsUrl(
+    endpoint,
+    'payout_provider_configuration_invalid',
+    'Payout endpoints must use HTTPS and must not contain embedded credentials.',
+  );
 
   return {
     provider,
     mode,
-    endpoint: url.toString(),
+    endpoint: validatedEndpoint,
     apiKey: apiKey.trim(),
     webhookSecret: webhookSecret.trim(),
   };
@@ -170,26 +158,13 @@ async function sendPayout({ payout, orderId, phone, config, fetchImpl }) {
 }
 
 function verifyPayoutWebhook(req, secret, headerName) {
-  const supplied = req.get(headerName);
-  const expected = crypto
-    .createHmac('sha256', secret)
-    .update(JSON.stringify(req.body))
-    .digest('hex');
-  const suppliedBuffer =
-    typeof supplied === 'string' && /^[\da-f]+$/i.test(supplied)
-      ? Buffer.from(supplied, 'hex')
-      : Buffer.alloc(0);
-  const expectedBuffer = Buffer.from(expected, 'hex');
-  if (
-    suppliedBuffer.length !== expectedBuffer.length ||
-    !crypto.timingSafeEqual(suppliedBuffer, expectedBuffer)
-  ) {
-    throw new ApiFailure(
-      'invalid_payout_webhook_signature',
-      'Payout callback signature verification failed.',
-      401,
-    );
-  }
+  verifyHmacSignature(
+    req,
+    secret,
+    headerName,
+    'invalid_payout_webhook_signature',
+    'Payout callback signature verification failed.',
+  );
 }
 
 export function createPayoutRouter({ repository, env, fetchImpl = fetch }) {
@@ -223,7 +198,7 @@ export function createPayoutRouter({ repository, env, fetchImpl = fetch }) {
       if (!Array.isArray(payouts) || payouts.length === 0) {
         throw new ApiFailure(
           'payouts_not_found',
-          'No rider or vendor payouts are available for this order.',
+          'No vendor payouts are available for this order.',
           409,
         );
       }
@@ -273,7 +248,7 @@ export function createPayoutRouter({ repository, env, fetchImpl = fetch }) {
         ) {
           throw new ApiFailure(
             'payout_recipient_unavailable',
-            'A rider or vendor payout phone number is missing or invalid. No payout was started.',
+            'A vendor payout phone number is missing or invalid. No payout was started.',
             409,
           );
         }

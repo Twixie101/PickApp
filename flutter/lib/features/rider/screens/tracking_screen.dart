@@ -1,8 +1,9 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_map/flutter_map.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart' as google_maps;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:pickapp/features/auth/providers/auth_provider.dart';
@@ -18,13 +19,9 @@ import 'package:pickapp/features/customer/services/delivery_pricing.dart';
 import 'package:pickapp/shared/errors/app_failure.dart';
 import 'package:pickapp/shared/widgets/app_error_notice.dart';
 import 'package:pickapp/shared/widgets/pickapp_truck_loader.dart';
-import 'package:pickapp/shared/widgets/map_markers/animated_rider_marker.dart';
-import 'package:pickapp/shared/widgets/map_markers/customer_dropoff_pin.dart';
 import 'package:pickapp/shared/widgets/map_markers/map_motion.dart';
-import 'package:pickapp/core/theme/map_styles.dart';
-import 'package:pickapp/shared/widgets/map_markers/route_polyline.dart';
 import 'package:pickapp/core/theme/app_colors.dart';
-import 'package:pickapp/shared/widgets/map_markers/market_pickup_pin.dart';
+import 'package:pickapp/shared/widgets/pickapp_google_map.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 LatLng? _riderLocation(RiderPresence? rider) {
@@ -585,7 +582,7 @@ class _TrackingMapState extends ConsumerState<_TrackingMap>
   static const _rerouteDistanceMeters = 300.0;
   static const _minimumRouteInterval = Duration(seconds: 20);
 
-  final _mapController = MapController();
+  google_maps.GoogleMapController? _mapController;
   late final AnimationController _movementController;
   final List<LatLng> _traveledPoints = [];
   List<VendorPickupLocation> _pickupLocations = const [];
@@ -595,6 +592,7 @@ class _TrackingMapState extends ConsumerState<_TrackingMap>
   double _headingRadians = 0;
   bool _mapReady = false;
   bool _followRider = true;
+  bool _programmaticCameraUpdate = false;
   bool _hasFramedRoute = false;
   bool _isRouting = false;
   bool _routeRefreshQueued = false;
@@ -671,8 +669,9 @@ class _TrackingMapState extends ConsumerState<_TrackingMap>
 
   @override
   void dispose() {
+    _mapReady = false;
+    _mapController = null;
     _movementController.dispose();
-    _mapController.dispose();
     super.dispose();
   }
 
@@ -711,13 +710,18 @@ class _TrackingMapState extends ConsumerState<_TrackingMap>
     if (mounted) setState(() {});
   }
 
-  void _handleMapReady() {
+  void _handleMapReady(google_maps.GoogleMapController controller) {
+    _mapController = controller;
     _mapReady = true;
     _fitRouteInView();
   }
 
-  void _handleMapPositionChanged(MapCamera camera, bool hasGesture) {
-    if (hasGesture) _followRider = false;
+  void _handleMapMoveStarted() {
+    if (!_programmaticCameraUpdate) _followRider = false;
+  }
+
+  void _handleMapIdle() {
+    _programmaticCameraUpdate = false;
   }
 
   Future<void> _loadPickupLocations() async {
@@ -752,7 +756,8 @@ class _TrackingMapState extends ConsumerState<_TrackingMap>
   }
 
   void _fitRouteInView() {
-    if (!_mapReady) return;
+    final controller = _mapController;
+    if (!_mapReady || controller == null) return;
     final points = <LatLng>[
       ..._traveledPoints,
       ...?_route?.points,
@@ -763,14 +768,51 @@ class _TrackingMapState extends ConsumerState<_TrackingMap>
     ];
     if (points.length < 2) {
       final point = _displayedRiderPoint ?? _destinationPoint(widget.order);
-      if (point != null) _mapController.move(point, 15);
+      if (point != null) {
+        _programmaticCameraUpdate = true;
+        controller.animateCamera(
+          google_maps.CameraUpdate.newCameraPosition(
+            google_maps.CameraPosition(
+              target: toGoogleMapsPoint(point),
+              zoom: 15,
+            ),
+          ),
+        );
+      }
       return;
     }
-    _mapController.fitCamera(
-      CameraFit.bounds(
-        bounds: LatLngBounds.fromPoints(points),
-        padding: const EdgeInsets.all(32),
-        maxZoom: 16,
+    final south = points
+        .map((point) => point.latitude)
+        .reduce((first, second) => first < second ? first : second);
+    final north = points
+        .map((point) => point.latitude)
+        .reduce((first, second) => first > second ? first : second);
+    final west = points
+        .map((point) => point.longitude)
+        .reduce((first, second) => first < second ? first : second);
+    final east = points
+        .map((point) => point.longitude)
+        .reduce((first, second) => first > second ? first : second);
+    if (south == north && west == east) {
+      _programmaticCameraUpdate = true;
+      controller.animateCamera(
+        google_maps.CameraUpdate.newCameraPosition(
+          google_maps.CameraPosition(
+            target: toGoogleMapsPoint(points.first),
+            zoom: 15,
+          ),
+        ),
+      );
+      return;
+    }
+    _programmaticCameraUpdate = true;
+    controller.animateCamera(
+      google_maps.CameraUpdate.newLatLngBounds(
+        google_maps.LatLngBounds(
+          southwest: google_maps.LatLng(south, west),
+          northeast: google_maps.LatLng(north, east),
+        ),
+        32,
       ),
     );
     _hasFramedRoute = _route != null;
@@ -909,7 +951,7 @@ class _TrackingMapState extends ConsumerState<_TrackingMap>
     final rider = widget.rider;
     final riderPoint = _riderPoint(rider);
     final destination = _destinationPoint(order);
-    final center = riderPoint ?? destination ?? const LatLng(-15.4167, 28.2833);
+    final center = riderPoint ?? destination ?? lusakaMapCenter;
     final displayedRoute = _routeDestination == destination ? _route : null;
     final waitingLocationMessage = _waitingLocationMessage(
       riderPoint: riderPoint,
@@ -921,61 +963,88 @@ class _TrackingMapState extends ConsumerState<_TrackingMap>
         (riderPoint != null && destination != null
             ? [riderPoint, destination]
             : const <LatLng>[]);
+    final mapMarkers = <google_maps.Marker>{
+      if (_displayedRiderPoint case final point?)
+        google_maps.Marker(
+          markerId: const google_maps.MarkerId('rider'),
+          position: toGoogleMapsPoint(point),
+          icon: google_maps.BitmapDescriptor.defaultMarkerWithHue(165),
+          anchor: const Offset(0.5, 0.5),
+          flat: true,
+          rotation: _headingRadians * 180 / math.pi,
+          infoWindow: google_maps.InfoWindow(
+            title: rider?.displayName ?? 'Your rider',
+          ),
+          zIndexInt: 3,
+        ),
+      if (destination != null)
+        google_maps.Marker(
+          markerId: const google_maps.MarkerId('dropoff'),
+          position: toGoogleMapsPoint(destination),
+          icon: google_maps.BitmapDescriptor.defaultMarkerWithHue(145),
+          infoWindow: const google_maps.InfoWindow(title: 'Delivery address'),
+          zIndexInt: 2,
+        ),
+      for (final pickup in _pickupLocations)
+        google_maps.Marker(
+          markerId: google_maps.MarkerId('pickup-${pickup.vendorId}'),
+          position: google_maps.LatLng(
+            pickup.location.latitude,
+            pickup.location.longitude,
+          ),
+          icon: google_maps.BitmapDescriptor.defaultMarkerWithHue(
+            google_maps.BitmapDescriptor.hueGreen,
+          ),
+          infoWindow: const google_maps.InfoWindow(title: 'Store pickup'),
+        ),
+    };
+    final mapPolylines = <google_maps.Polyline>{
+      if (routePoints.length >= 2)
+        google_maps.Polyline(
+          polylineId: const google_maps.PolylineId('remaining-route-outline'),
+          points: routePoints.map(toGoogleMapsPoint).toList(growable: false),
+          color: AppColors.sageMint.withValues(alpha: 0.55),
+          width: 10,
+          startCap: google_maps.Cap.roundCap,
+          endCap: google_maps.Cap.roundCap,
+          jointType: google_maps.JointType.round,
+          zIndex: 1,
+        ),
+      if (routePoints.length >= 2)
+        google_maps.Polyline(
+          polylineId: const google_maps.PolylineId('remaining-route'),
+          points: routePoints.map(toGoogleMapsPoint).toList(growable: false),
+          color: AppColors.forestEmerald,
+          width: 6,
+          startCap: google_maps.Cap.roundCap,
+          endCap: google_maps.Cap.roundCap,
+          jointType: google_maps.JointType.round,
+          zIndex: 2,
+        ),
+      if (_traveledPoints.length >= 2)
+        google_maps.Polyline(
+          polylineId: const google_maps.PolylineId('traveled-route'),
+          points: _traveledPoints
+              .map(toGoogleMapsPoint)
+              .toList(growable: false),
+          color: AppColors.sageMint.withValues(alpha: 0.45),
+          width: 5,
+          startCap: google_maps.Cap.roundCap,
+          endCap: google_maps.Cap.roundCap,
+          jointType: google_maps.JointType.round,
+          zIndex: 3,
+        ),
+    };
     return Stack(
       children: [
-        FlutterMap(
-          mapController: _mapController,
-          options: MapOptions(
-            initialCenter: center,
-            initialZoom: 14,
-            onMapReady: _handleMapReady,
-            onPositionChanged: _handleMapPositionChanged,
-          ),
-          children: [
-            MapStyles.forBrightness(Theme.of(context).brightness),
-            if (routePoints.length >= 2)
-              RoutePolylineLayer(
-                points: routePoints,
-                traveledPoints: _traveledPoints,
-              ),
-            AnimatedBuilder(
-              animation: _movementController,
-              builder: (context, _) => MarkerLayer(
-                markers: [
-                  if (_displayedRiderPoint case final point?)
-                    AnimatedRiderMarker(
-                      point: point,
-                      headingRadians: _headingRadians,
-                      avatarUrl: rider?.avatarUrl,
-                      isMoving:
-                          _movementController.isAnimating ||
-                          widget.order.deliveryStatus ==
-                              DeliveryStatus.inTransit,
-                      size: 48,
-                    ).build(),
-                  if (destination != null)
-                    CustomerDropoffPin(
-                      point: destination,
-                      showHalo:
-                          widget.order.deliveryStatus !=
-                          DeliveryStatus.delivered,
-                    ).build(context),
-                  for (final pickup in _pickupLocations)
-                    MarketPickupPin(
-                      point: LatLng(
-                        pickup.location.latitude,
-                        pickup.location.longitude,
-                      ),
-                    ).build(context),
-                ],
-              ),
-            ),
-            const RichAttributionWidget(
-              attributions: [
-                TextSourceAttribution('© OpenStreetMap contributors'),
-              ],
-            ),
-          ],
+        PickAppGoogleMap(
+          initialCenter: center,
+          initialZoom: 14,
+          markers: mapMarkers,
+          polylines: mapPolylines,
+          onMapCreated: _handleMapReady,
+          onCameraMoveStarted: _handleMapMoveStarted,
+          onCameraIdle: _handleMapIdle,
         ),
         if (destination == null)
           Positioned(

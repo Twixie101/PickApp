@@ -1,3 +1,5 @@
+import crypto from 'node:crypto';
+
 export class ApiFailure extends Error {
   constructor(code, message, status = 400) {
     super(message);
@@ -15,6 +17,41 @@ export function isUuid(value) {
 export function bearerToken(authorization) {
   if (typeof authorization !== 'string') return null;
   return /^Bearer\s+([^\s]+)$/i.exec(authorization.trim())?.[1] ?? null;
+}
+
+export function validateHttpsUrl(rawUrl, errorCode, errorMessage) {
+  let parsed;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    throw new ApiFailure(errorCode, errorMessage, 500);
+  }
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
+    throw new ApiFailure(errorCode, errorMessage, 500);
+  }
+  return parsed.toString();
+}
+
+export function verifyHmacSignature(req, secret, headerName, errorCode, errorMessage) {
+  const supplied = req.get(headerName);
+  const rawPayload = Buffer.isBuffer(req.rawBody)
+    ? req.rawBody
+    : Buffer.from(JSON.stringify(req.body ?? {}));
+  const expected = crypto
+    .createHmac('sha256', secret)
+    .update(rawPayload)
+    .digest('hex');
+  const suppliedBuffer =
+    typeof supplied === 'string' && /^[\da-f]+$/i.test(supplied)
+      ? Buffer.from(supplied, 'hex')
+      : Buffer.alloc(0);
+  const expectedBuffer = Buffer.from(expected, 'hex');
+  if (
+    suppliedBuffer.length !== expectedBuffer.length ||
+    !crypto.timingSafeEqual(suppliedBuffer, expectedBuffer)
+  ) {
+    throw new ApiFailure(errorCode, errorMessage, 401);
+  }
 }
 
 export function createRateLimiter({ limit, windowMs, maxKeys = 10000 }) {

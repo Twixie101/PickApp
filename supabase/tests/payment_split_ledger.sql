@@ -1,6 +1,6 @@
 BEGIN;
 
-SELECT plan(25);
+SELECT plan(26);
 
 SELECT is(
   public.calculate_commission_zmw(123.45, 1000),
@@ -171,6 +171,16 @@ SELECT ok(
     'public.notify_paid_order_rider_assignment()'
   ) IS NOT NULL,
   'rider assignment notifications are dispatched after goods payment succeeds'
+);
+
+SELECT ok(
+  POSITION(
+    'LOWER(COALESCE(NEW.payment_status, '''')) = ''paid'''
+    IN pg_get_functiondef(
+      'public.notify_order_activity()'::REGPROCEDURE
+    )
+  ) > 0,
+  'rider assignment updates also require paid goods status before notifying riders'
 );
 
 SELECT * FROM finish();

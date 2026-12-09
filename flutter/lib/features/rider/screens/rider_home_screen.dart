@@ -477,7 +477,10 @@ class _RiderEarningsCard extends ConsumerWidget {
               ),
               data: (entries) {
                 final settled = entries
-                    .where((entry) => const {'settled', 'paid'}.contains(entry.status))
+                    .where(
+                      (entry) =>
+                          const {'settled', 'paid'}.contains(entry.status),
+                    )
                     .toList(growable: false);
                 final inProgress = entries
                     .where(
@@ -515,7 +518,10 @@ class _RiderEarningsCard extends ConsumerWidget {
                         style: Theme.of(context).textTheme.labelLarge,
                       ),
                       for (final entry in inProgress.take(3))
-                        _RiderEarningsEntry(entry: entry, statusLabel: 'In progress'),
+                        _RiderEarningsEntry(
+                          entry: entry,
+                          statusLabel: 'In progress',
+                        ),
                     ],
                     if (failed.isNotEmpty) ...[
                       const SizedBox(height: 12),
@@ -524,7 +530,10 @@ class _RiderEarningsCard extends ConsumerWidget {
                         style: Theme.of(context).textTheme.labelLarge,
                       ),
                       for (final entry in failed.take(3))
-                        _RiderEarningsEntry(entry: entry, statusLabel: 'Needs attention'),
+                        _RiderEarningsEntry(
+                          entry: entry,
+                          statusLabel: 'Needs attention',
+                        ),
                     ],
                     if (settled.isNotEmpty) ...[
                       const Divider(height: 24),
@@ -533,7 +542,10 @@ class _RiderEarningsCard extends ConsumerWidget {
                         style: Theme.of(context).textTheme.labelLarge,
                       ),
                       for (final entry in settled.take(3))
-                        _RiderEarningsEntry(entry: entry, statusLabel: 'Received'),
+                        _RiderEarningsEntry(
+                          entry: entry,
+                          statusLabel: 'Received',
+                        ),
                     ],
                   ],
                 );
