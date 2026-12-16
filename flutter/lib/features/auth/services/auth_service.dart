@@ -19,7 +19,7 @@ class AuthService {
   }
 
   Future<void> signInWithGoogleOAuthBrowser() async {
-    final redirectTo = kIsWeb
+    const redirectTo = kIsWeb
         ? null
         : 'com.tktech.pickapp://login-callback';
 
