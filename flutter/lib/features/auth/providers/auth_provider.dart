@@ -19,25 +19,50 @@ final authProvider =
 class AuthNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
   AuthNotifier(this.ref) : super(const AsyncLoading()) {
     _init();
-    _authSub = _client.auth.onAuthStateChange.listen((data) async {
-      final session = data.session;
-      if (session == null) {
-        if (mounted) state = const AsyncData(null);
-        return;
-      }
-      try {
-        final profile = await _authService.getCurrentUserProfile();
-        if (mounted) state = AsyncData(profile);
-      } catch (e, stack) {
-        logAppError(e, stack, operation: 'auth.state_change');
-      }
-    });
+    _authSub = _client.auth.onAuthStateChange.listen(
+      (data) async {
+        if (_isAuthOperationInProgress) return;
+        final session = data.session;
+        if (session == null) {
+          if (mounted) state = const AsyncData(null);
+          return;
+        }
+        try {
+          final profile = await _authService.getCurrentUserProfile();
+          if (mounted) state = AsyncData(profile);
+        } catch (e, stack) {
+          logAppError(
+            e,
+            stack,
+            operation: 'auth.state_change',
+            includeCauseDetails: true,
+          );
+          if (mounted) state = AsyncError(AppFailure.from(e), stack);
+        }
+      },
+      onError: (Object error, StackTrace stack) {
+        logAppError(
+          error,
+          stack,
+          operation: 'auth.state_change_error',
+          includeCauseDetails: true,
+        );
+        if (mounted) state = AsyncError(AppFailure.from(error), stack);
+      },
+    );
   }
 
   final Ref ref;
   final AuthService _authService = AuthService();
   StreamSubscription<AuthState>? _authSub;
+  bool _isAuthOperationInProgress = false;
   SupabaseClient get _client => Supabase.instance.client;
+
+  void clearError() {
+    if (state.hasError && mounted) {
+      state = const AsyncData(null);
+    }
+  }
 
   @override
   void dispose() {
@@ -55,7 +80,12 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
         state = const AsyncData(null);
       }
     } catch (e, stack) {
-      logAppError(e, stack, operation: 'auth.initialize');
+      logAppError(
+        e,
+        stack,
+        operation: 'auth.initialize',
+        includeCauseDetails: true,
+      );
       state = AsyncError(AppFailure.from(e), stack);
     }
   }
@@ -76,7 +106,12 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
       final user = await _authService.getCurrentUserProfile();
       state = AsyncData(user);
     } catch (error, stack) {
-      logAppError(error, stack, operation: 'auth.refresh_session');
+      logAppError(
+        error,
+        stack,
+        operation: 'auth.refresh_session',
+        includeCauseDetails: true,
+      );
       state = AsyncError(AppFailure.from(error), stack);
     }
   }
@@ -85,20 +120,33 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
     try {
       state = AsyncData(await _authService.getCurrentUserProfile());
     } catch (error, stackTrace) {
-      logAppError(error, stackTrace, operation: 'auth.reload_profile');
+      logAppError(
+        error,
+        stackTrace,
+        operation: 'auth.reload_profile',
+        includeCauseDetails: true,
+      );
       state = AsyncError(AppFailure.from(error), stackTrace);
     }
   }
 
   Future<void> signIn(String email, String password) async {
+    _isAuthOperationInProgress = true;
     state = const AsyncLoading();
     try {
       await _client.auth.signInWithPassword(email: email, password: password);
       final user = await _authService.getCurrentUserProfile();
       state = AsyncData(user);
     } catch (e, stack) {
-      logAppError(e, stack, operation: 'auth.sign_in');
+      logAppError(
+        e,
+        stack,
+        operation: 'auth.sign_in',
+        includeCauseDetails: true,
+      );
       state = AsyncError(AppFailure.from(e), stack);
+    } finally {
+      _isAuthOperationInProgress = false;
     }
   }
 
@@ -122,6 +170,7 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
       return;
     }
 
+    _isAuthOperationInProgress = true;
     state = const AsyncLoading();
     try {
       final ageConfirmedAt = DateTime.now().toUtc();
@@ -147,25 +196,54 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
         state = const AsyncData(null);
       }
     } catch (e, stack) {
-      logAppError(e, stack, operation: 'auth.sign_up');
+      logAppError(
+        e,
+        stack,
+        operation: 'auth.sign_up',
+        includeCauseDetails: true,
+      );
       state = AsyncError(AppFailure.from(e), stack);
+    } finally {
+      _isAuthOperationInProgress = false;
     }
   }
+
+  bool _needsSocialOnboarding(UserProfile? profile) =>
+      profile == null ||
+      (profile.ageConfirmedAt == null && profile.legalAcceptanceRequired);
 
   /// Returns `true` if the user authenticated and needs Role + 18+ onboarding;
   /// returns `false` if they already have a profile (signed straight in) or
   /// canceled/failed.
   Future<bool> signInWithGoogle() async {
+    _isAuthOperationInProgress = true;
     state = const AsyncLoading();
+    var currentStage = 'start';
     try {
       final useBrowserOAuth =
           kIsWeb || defaultTargetPlatform == TargetPlatform.linux;
 
+      logAuthDiagnostic(
+        operation: 'auth.sign_in_google',
+        stage: currentStage,
+        context: {
+          'provider': 'google',
+          'platform': defaultTargetPlatform.name,
+          'useBrowserOAuth': useBrowserOAuth,
+        },
+      );
+
       if (useBrowserOAuth) {
+        currentStage = 'browser_oauth';
         await _authService.signInWithGoogleOAuthBrowser();
         final existingProfile = await _authService.getCurrentUserProfile();
-        state = AsyncData(existingProfile);
-        return existingProfile == null && _client.auth.currentUser != null;
+        final needsOnboarding = _needsSocialOnboarding(existingProfile);
+        if (!needsOnboarding) {
+          state = AsyncData(existingProfile);
+          return false;
+        }
+        state = const AsyncData(null);
+        return _client.auth.currentUser != null;
       }
 
       const webClientId = String.fromEnvironment('GOOGLE_WEB_CLIENT_ID');
@@ -173,19 +251,49 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
         throw const AppFailure(
           code: 'social_sign_in_not_configured',
           message:
-              'Google Sign-In is not configured for this build. Contact PickApp support.',
+              'Google Sign-In is not configured for this build (missing GOOGLE_WEB_CLIENT_ID). Contact PickApp support.',
         );
       }
 
-      final nonce = generateAuthNonce();
+      currentStage = 'initialize_google_sign_in';
+      final rawNonce = generateAuthNonce();
+      final hashedNonce = sha256AuthNonce(rawNonce);
+      logAuthDiagnostic(
+        operation: 'auth.sign_in_google',
+        stage: currentStage,
+        context: {
+          'provider': 'google',
+          'platform': defaultTargetPlatform.name,
+          'hasWebClientId': true,
+          'webClientIdPrefix': webClientId.length > 16
+              ? webClientId.substring(0, 16)
+              : webClientId,
+        },
+      );
+
       await GoogleSignIn.instance.initialize(
         serverClientId: webClientId,
-        nonce: nonce,
+        nonce: hashedNonce,
+      );
+
+      currentStage = 'authenticate_google';
+      logAuthDiagnostic(
+        operation: 'auth.sign_in_google',
+        stage: currentStage,
+        context: {'provider': 'google'},
       );
       final googleAccount = await GoogleSignIn.instance.authenticate(
         scopeHint: const ['email', 'profile'],
       );
       final idToken = googleAccount.authentication.idToken;
+      logAuthDiagnostic(
+        operation: 'auth.sign_in_google',
+        stage: 'id_token_received',
+        context: {
+          'provider': 'google',
+          'hasIdToken': idToken != null && idToken.isNotEmpty,
+        },
+      );
       if (idToken == null || idToken.isEmpty) {
         throw const AppFailure(
           code: 'social_sign_in_failed',
@@ -194,14 +302,30 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
         );
       }
 
+      currentStage = 'supabase_sign_in_with_id_token';
+      logAuthDiagnostic(
+        operation: 'auth.sign_in_google',
+        stage: currentStage,
+        context: {'provider': 'google'},
+      );
       await _client.auth.signInWithIdToken(
         provider: OAuthProvider.google,
         idToken: idToken,
-        nonce: nonce,
+        nonce: rawNonce,
       );
 
+      currentStage = 'load_profile';
       final existingProfile = await _authService.getCurrentUserProfile();
-      if (existingProfile != null) {
+      final needsOnboarding = _needsSocialOnboarding(existingProfile);
+      logAuthDiagnostic(
+        operation: 'auth.sign_in_google',
+        stage: 'complete',
+        context: {
+          'provider': 'google',
+          'needsOnboarding': needsOnboarding,
+        },
+      );
+      if (!needsOnboarding) {
         state = AsyncData(existingProfile);
         return false;
       }
@@ -209,22 +333,37 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
       state = const AsyncData(null);
       return _client.auth.currentUser != null;
     } catch (error, stack) {
+      logAppError(
+        error,
+        stack,
+        operation: 'auth.sign_in_google',
+        context: {
+          'provider': 'google',
+          'stage': currentStage,
+          'platform': defaultTargetPlatform.name,
+        },
+        includeCauseDetails: true,
+      );
       if (error is GoogleSignInException &&
           error.code == GoogleSignInExceptionCode.canceled) {
         state = const AsyncData(null);
         return false;
       }
-      logAppError(error, stack, operation: 'auth.sign_in_google');
       state = AsyncError(AppFailure.from(error), stack);
       return false;
+    } finally {
+      _isAuthOperationInProgress = false;
     }
   }
 
   Future<bool> signInWithApple() async {
+    _isAuthOperationInProgress = true;
     state = const AsyncLoading();
+    var currentStage = 'start';
     try {
       final rawNonce = generateAuthNonce();
       final hashedNonce = sha256AuthNonce(rawNonce);
+      currentStage = 'authenticate_apple';
       final credential = await SignInWithApple.getAppleIDCredential(
         scopes: const [
           AppleIDAuthorizationScopes.email,
@@ -241,6 +380,7 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
         );
       }
 
+      currentStage = 'supabase_sign_in_with_id_token';
       await _client.auth.signInWithIdToken(
         provider: OAuthProvider.apple,
         idToken: idToken,
@@ -260,8 +400,10 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
         );
       }
 
+      currentStage = 'load_profile';
       final existingProfile = await _authService.getCurrentUserProfile();
-      if (existingProfile != null) {
+      final needsOnboarding = _needsSocialOnboarding(existingProfile);
+      if (!needsOnboarding) {
         state = AsyncData(existingProfile);
         return false;
       }
@@ -269,6 +411,17 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
       state = const AsyncData(null);
       return _client.auth.currentUser != null;
     } catch (error, stack) {
+      logAppError(
+        error,
+        stack,
+        operation: 'auth.sign_in_apple',
+        context: {
+          'provider': 'apple',
+          'stage': currentStage,
+          'platform': defaultTargetPlatform.name,
+        },
+        includeCauseDetails: true,
+      );
       final text = error.toString().toLowerCase();
       if (text.contains('authorizationerrorcode.canceled') ||
           text.contains('user canceled') ||
@@ -276,9 +429,10 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
         state = const AsyncData(null);
         return false;
       }
-      logAppError(error, stack, operation: 'auth.sign_in_apple');
       state = AsyncError(AppFailure.from(error), stack);
       return false;
+    } finally {
+      _isAuthOperationInProgress = false;
     }
   }
 
@@ -298,6 +452,7 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
       return;
     }
 
+    _isAuthOperationInProgress = true;
     state = const AsyncLoading();
     try {
       final profile = await _authService.completeSocialProfile(
@@ -306,19 +461,34 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
       );
       state = AsyncData(profile);
     } catch (error, stack) {
-      logAppError(error, stack, operation: 'auth.social_onboarding');
+      logAppError(
+        error,
+        stack,
+        operation: 'auth.social_onboarding',
+        includeCauseDetails: true,
+      );
       state = AsyncError(AppFailure.from(error), stack);
+    } finally {
+      _isAuthOperationInProgress = false;
     }
   }
 
   Future<void> signOut() async {
+    _isAuthOperationInProgress = true;
     try {
       await ref.read(orderPushServiceProvider).setUser(null);
       await _client.auth.signOut();
       state = const AsyncData(null);
     } catch (e, stack) {
-      logAppError(e, stack, operation: 'auth.sign_out');
+      logAppError(
+        e,
+        stack,
+        operation: 'auth.sign_out',
+        includeCauseDetails: true,
+      );
       state = AsyncError(AppFailure.from(e), stack);
+    } finally {
+      _isAuthOperationInProgress = false;
     }
   }
 }

@@ -33,6 +33,7 @@ class UserProfile {
   final String? phone;
   final String? avatarUrl;
   final UserRole role;
+  final DateTime? ageConfirmedAt;
   final String? acceptedLegalVersion;
   final bool legalAcceptanceRequired;
   final DateTime? createdAt;
@@ -45,6 +46,7 @@ class UserProfile {
     this.phone,
     this.avatarUrl,
     required this.role,
+    this.ageConfirmedAt,
     this.acceptedLegalVersion,
     this.legalAcceptanceRequired = false,
     this.createdAt,
@@ -61,6 +63,7 @@ class UserProfile {
       (e) => e.name == json['role']?.toString(),
       orElse: () => UserRole.customer,
     ),
+    ageConfirmedAt: _dateTimeValue(json['age_confirmed_at']),
     acceptedLegalVersion: _optionalStringValue(json['accepted_legal_version']),
     legalAcceptanceRequired: json['legal_acceptance_required'] == true,
     createdAt: _dateTimeValue(json['created_at']),
@@ -74,6 +77,7 @@ class UserProfile {
     'phone': phone,
     'avatar_url': avatarUrl,
     'role': role.name,
+    'age_confirmed_at': ageConfirmedAt?.toIso8601String(),
     'accepted_legal_version': acceptedLegalVersion,
     'legal_acceptance_required': legalAcceptanceRequired,
     'created_at': createdAt?.toIso8601String(),

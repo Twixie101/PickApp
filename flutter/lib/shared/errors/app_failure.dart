@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 enum AppFailureAction { retry, refreshSession, checkPaymentStatus }
@@ -64,42 +66,16 @@ class AppFailure implements Exception {
       );
     }
 
+    if (error is GoogleSignInException) {
+      return _fromGoogleSignInException(error);
+    }
+
+    if (error is PlatformException) {
+      return _fromPlatformException(error);
+    }
+
     if (error is AuthException) {
-      final message = error.message.toLowerCase();
-      if (message.contains('timeout') ||
-          message.contains('network') ||
-          message.contains('socket')) {
-        return const AppFailure(
-          code: 'auth_network_unavailable',
-          message:
-              'Could not reach the sign-in service. Check your connection and try again.',
-        );
-      }
-      if (message.contains('refresh token') ||
-          message.contains('session expired') ||
-          message.contains('invalid token')) {
-        return const AppFailure(
-          code: 'auth_session_expired',
-          message: 'Your session needs refreshing. Please try again.',
-          action: AppFailureAction.refreshSession,
-        );
-      }
-      if (message.contains('already registered')) {
-        return const AppFailure(
-          code: 'auth_already_registered',
-          message: 'An account already exists for this email. Try signing in.',
-        );
-      }
-      if (message.contains('email not confirmed')) {
-        return const AppFailure(
-          code: 'auth_email_unconfirmed',
-          message: 'Confirm your email before signing in.',
-        );
-      }
-      return const AppFailure(
-        code: 'auth_failed',
-        message: 'Sign-in failed. Check your details and try again.',
-      );
+      return _fromAuthException(error);
     }
 
     if (error is PostgrestException) {
@@ -245,6 +221,200 @@ class AppFailure implements Exception {
     );
   }
 
+  static AppFailure _fromGoogleSignInException(GoogleSignInException error) {
+    final description = (error.description ?? '').toLowerCase();
+    final details = (error.details?.toString() ?? '').toLowerCase();
+    final combined = '$description $details';
+
+    switch (error.code) {
+      case GoogleSignInExceptionCode.canceled:
+        return const AppFailure(
+          code: 'google_sign_in_canceled',
+          message: 'Google sign-in was canceled.',
+        );
+      case GoogleSignInExceptionCode.clientConfigurationError:
+        return const AppFailure(
+          code: 'google_sign_in_client_config',
+          message:
+              'Google Sign-In is misconfigured on this build. Verify GOOGLE_WEB_CLIENT_ID and Android OAuth settings.',
+        );
+      case GoogleSignInExceptionCode.providerConfigurationError:
+        return const AppFailure(
+          code: 'google_sign_in_provider_config',
+          message:
+              'Google Sign-In is unavailable on this device. Check Google Play Services and Android OAuth configuration.',
+        );
+      case GoogleSignInExceptionCode.interrupted:
+        return const AppFailure(
+          code: 'google_sign_in_interrupted',
+          message:
+              'Google sign-in was interrupted before completing. Please try again.',
+        );
+      case GoogleSignInExceptionCode.uiUnavailable:
+        return const AppFailure(
+          code: 'google_sign_in_ui_unavailable',
+          message:
+              'Google sign-in prompt could not be opened. Return to PickApp and try again.',
+        );
+      case GoogleSignInExceptionCode.userMismatch:
+        return const AppFailure(
+          code: 'google_sign_in_user_mismatch',
+          message:
+              'Signed-in Google account did not match. Sign out and try again.',
+        );
+      case GoogleSignInExceptionCode.unknownError:
+        if (_isGoogleDeveloperConfigError(combined)) {
+          return const AppFailure(
+            code: 'google_sign_in_developer_config',
+            message:
+                'Google Sign-In OAuth configuration mismatch (check Android package name, SHA-1 fingerprint, and Web Client ID).',
+          );
+        }
+        if (combined.contains('no credential available') ||
+            combined.contains('no credentials')) {
+          return const AppFailure(
+            code: 'google_sign_in_no_credential',
+            message:
+                'No Google account credential was available on this device. Ensure a Google account is signed in and OAuth SHA-1 matches this build.',
+          );
+        }
+        if (_isNetworkFailure(combined) ||
+            combined.contains('network') ||
+            combined.contains('timeout')) {
+          return const AppFailure(
+            code: 'auth_network_unavailable',
+            message:
+                'Could not reach Google Sign-In. Check your connection and try again.',
+          );
+        }
+        return const AppFailure(
+          code: 'google_sign_in_failed',
+          message: 'Google sign-in failed. Please try again.',
+        );
+    }
+  }
+
+  static AppFailure _fromPlatformException(PlatformException error) {
+    final code = error.code.toLowerCase();
+    final combined = '${error.code} ${error.message ?? ''} ${error.details ?? ''}'
+        .toLowerCase();
+    if (_isNetworkFailure(combined) ||
+        code.contains('network') ||
+        combined.contains('timeout')) {
+      return const AppFailure(
+        code: 'auth_network_unavailable',
+        message:
+            'Could not reach the service. Check your connection and try again.',
+      );
+    }
+    if (code.contains('cancel')) {
+      return const AppFailure(
+        code: 'request_canceled',
+        message: 'The operation was canceled.',
+      );
+    }
+    if (combined.contains('no_activity') ||
+        combined.contains('activity_not_found')) {
+      return const AppFailure(
+        code: 'platform_ui_unavailable',
+        message:
+            'Could not open the required screen on this device. Please try again.',
+      );
+    }
+    return const AppFailure(
+      code: 'platform_request_failed',
+      message: 'A device service error occurred. Please try again.',
+    );
+  }
+
+  static AppFailure _fromAuthException(AuthException error) {
+    final message = error.message.toLowerCase();
+    final code = (error.code ?? '').toLowerCase();
+    final combined = '$code $message';
+
+    if (combined.contains('timeout') ||
+        combined.contains('network') ||
+        combined.contains('socket') ||
+        combined.contains('failed to fetch')) {
+      return const AppFailure(
+        code: 'auth_network_unavailable',
+        message:
+            'Could not reach the sign-in service. Check your connection and try again.',
+      );
+    }
+    if (combined.contains('refresh token') ||
+        combined.contains('session expired') ||
+        combined.contains('invalid token') ||
+        combined.contains('invalid jwt') ||
+        code == 'session_expired') {
+      return const AppFailure(
+        code: 'auth_session_expired',
+        message: 'Your session needs refreshing. Please try again.',
+        action: AppFailureAction.refreshSession,
+      );
+    }
+    if (combined.contains('invalid login credentials') ||
+        code == 'invalid_credentials') {
+      return const AppFailure(
+        code: 'auth_invalid_credentials',
+        message: 'Incorrect email or password. Please try again.',
+      );
+    }
+    if (combined.contains('unacceptable audience') ||
+        combined.contains('audience')) {
+      return const AppFailure(
+        code: 'auth_oidc_audience_mismatch',
+        message:
+            'Google Sign-In client ID does not match Supabase Google provider configuration.',
+      );
+    }
+    if (combined.contains('nonce')) {
+      return const AppFailure(
+        code: 'auth_oidc_nonce_mismatch',
+        message:
+            'Google Sign-In security verification (nonce) failed. Please try again.',
+      );
+    }
+    if (combined.contains('provider is not enabled') ||
+        combined.contains('unsupported provider') ||
+        code == 'provider_disabled') {
+      return const AppFailure(
+        code: 'auth_provider_disabled',
+        message:
+            'Google Sign-In is not enabled in Supabase Authentication settings.',
+      );
+    }
+    if (combined.contains('already registered') ||
+        code == 'user_already_exists') {
+      return const AppFailure(
+        code: 'auth_already_registered',
+        message: 'An account already exists for this email. Try signing in.',
+      );
+    }
+    if (combined.contains('email not confirmed') ||
+        code == 'email_not_confirmed') {
+      return const AppFailure(
+        code: 'auth_email_unconfirmed',
+        message: 'Confirm your email before signing in.',
+      );
+    }
+    final errorSuffix = error.code ?? error.statusCode;
+    return AppFailure(
+      code: 'auth_failed',
+      message: errorSuffix == null || errorSuffix.isEmpty
+          ? 'Sign-in could not be completed. Check your details and try again.'
+          : 'Sign-in could not be completed ($errorSuffix). Please try again.',
+    );
+  }
+
+  static bool _isGoogleDeveloperConfigError(String text) =>
+      text.contains('28444') ||
+      text.contains('developer console is not set up correctly') ||
+      text.contains('developer_error') ||
+      text.contains('apiexception: 10') ||
+      text.contains('[10]') ||
+      text.contains('status{statuscode=developer_error');
+
   String get actionLabel => switch (action) {
     AppFailureAction.retry => 'Try again',
     AppFailureAction.refreshSession => 'Refresh session',
@@ -296,6 +466,52 @@ Future<T> runLogged<T>(
   }
 }
 
+void logAuthDiagnostic({
+  required String operation,
+  required String stage,
+  Map<String, Object?> context = const {},
+}) {
+  final safeContext = _sanitizeLogContext(context);
+  debugPrint(
+    jsonEncode({
+      'scope': 'PickApp',
+      'operation': operation,
+      'stage': stage,
+      ...safeContext,
+    }),
+  );
+}
+
+Map<String, Object?> _sanitizeLogContext(Map<String, Object?> context) => {
+  for (final entry in context.entries)
+    if (const {
+      'orderId',
+      'vendorId',
+      'riderId',
+      'customerId',
+      'productId',
+      'reference',
+      'searchRadiusKm',
+      'provider',
+      'stage',
+      'platform',
+      'hasWebClientId',
+      'webClientIdPrefix',
+      'hasIdToken',
+      'useBrowserOAuth',
+      'needsOnboarding',
+    }.contains(entry.key))
+      entry.key: entry.value,
+};
+
+String? _extractCauseCode(Object error) {
+  if (error is PostgrestException) return error.code;
+  if (error is AuthException) return error.code ?? error.statusCode;
+  if (error is GoogleSignInException) return error.code.name;
+  if (error is PlatformException) return error.code;
+  return null;
+}
+
 void logAppError(
   Object error,
   StackTrace stackTrace, {
@@ -304,38 +520,42 @@ void logAppError(
   bool includeCauseDetails = false,
 }) {
   final failure = AppFailure.from(error);
-  final safeContext = <String, Object?>{
-    for (final entry in context.entries)
-      if (const {
-        'orderId',
-        'vendorId',
-        'riderId',
-        'customerId',
-        'productId',
-        'reference',
-        'searchRadiusKm',
-      }.contains(entry.key))
-        entry.key: entry.value,
-  };
-  final causeCode = error is PostgrestException ? error.code : null;
+  final safeContext = _sanitizeLogContext(context);
+  final causeCode = _extractCauseCode(error);
   debugPrint(
     jsonEncode({
       'scope': 'PickApp',
       'operation': operation,
       'errorType': error.runtimeType.toString(),
       if (causeCode != null) 'causeCode': causeCode,
+      if (error is AuthException) ...{
+        if (error.statusCode != null) 'authStatusCode': error.statusCode,
+        if (error.code != null) 'authCode': error.code,
+        if (includeCauseDetails) 'authMessage': error.message,
+      },
+      if (error is GoogleSignInException) ...{
+        'googleSignInCode': error.code.name,
+        if (error.description != null)
+          'googleSignInDescription': error.description,
+        if (error.details != null)
+          'googleSignInDetails': error.details.toString(),
+      },
+      if (error is PlatformException) ...{
+        'platformCode': error.code,
+        if (error.message != null) 'platformMessage': error.message,
+      },
       if (error is StorageException && kDebugMode) ...{
         'storageStatusCode': error.statusCode,
         'storageMessage': error.message,
         if (error.error != null) 'storageError': error.error,
       },
-      if (includeCauseDetails && kDebugMode) 'causeMessage': error.toString(),
+      if (includeCauseDetails) 'causeMessage': error.toString(),
       'code': failure.code,
       'message': failure.message,
       ...safeContext,
     }),
   );
-  if (kDebugMode) {
+  if (includeCauseDetails || kDebugMode) {
     debugPrintStack(
       label: '$operation stack',
       stackTrace: stackTrace,

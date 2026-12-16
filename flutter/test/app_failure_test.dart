@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pickapp/shared/errors/app_failure.dart';
@@ -161,5 +163,125 @@ void main() {
     expect(find.textContaining('unexpected data'), findsOneWidget);
     await tester.tap(find.text('Try again'));
     expect(retried, isTrue);
+  });
+
+  test('maps GoogleSignInException codes to clear actionable failures', () {
+    final canceled = AppFailure.from(
+      const GoogleSignInException(
+        code: GoogleSignInExceptionCode.canceled,
+        description: 'User canceled',
+      ),
+    );
+    expect(canceled.code, 'google_sign_in_canceled');
+    expect(canceled.message, contains('canceled'));
+
+    final devConfig = AppFailure.from(
+      const GoogleSignInException(
+        code: GoogleSignInExceptionCode.unknownError,
+        description: '[28444] Developer console is not set up correctly.',
+      ),
+    );
+    expect(devConfig.code, 'google_sign_in_developer_config');
+    expect(devConfig.message, contains('SHA-1'));
+
+    final noCred = AppFailure.from(
+      const GoogleSignInException(
+        code: GoogleSignInExceptionCode.unknownError,
+        description: 'No credential available: no credentials found',
+      ),
+    );
+    expect(noCred.code, 'google_sign_in_no_credential');
+    expect(noCred.message, contains('Google account'));
+
+    final providerCfg = AppFailure.from(
+      const GoogleSignInException(
+        code: GoogleSignInExceptionCode.providerConfigurationError,
+        description: 'Provider error',
+      ),
+    );
+    expect(providerCfg.code, 'google_sign_in_provider_config');
+    expect(providerCfg.message, contains('Google Play Services'));
+
+    final platformNet = AppFailure.from(
+      PlatformException(code: 'network_error', message: 'Request timed out'),
+    );
+    expect(platformNet.code, 'auth_network_unavailable');
+  });
+
+  test('maps Supabase OAuth AuthException details cleanly', () {
+    final nonceMismatch = AppFailure.from(
+      const AuthException(
+        'Passed nonce and nonce in id_token should either both exist or not',
+        statusCode: '400',
+        code: 'bad_oauth_callback',
+      ),
+    );
+    expect(nonceMismatch.code, 'auth_oidc_nonce_mismatch');
+    expect(nonceMismatch.message, contains('nonce'));
+
+    final audienceMismatch = AppFailure.from(
+      const AuthException(
+        'Unacceptable audience in id_token',
+        statusCode: '400',
+      ),
+    );
+    expect(audienceMismatch.code, 'auth_oidc_audience_mismatch');
+    expect(audienceMismatch.message, contains('client ID'));
+
+    final disabled = AppFailure.from(
+      const AuthException(
+        'Unsupported provider: provider is not enabled',
+        statusCode: '400',
+        code: 'provider_disabled',
+      ),
+    );
+    expect(disabled.code, 'auth_provider_disabled');
+    expect(disabled.message, contains('Supabase'));
+  });
+
+  test('logs detailed GoogleSignInException and AuthException metadata', () {
+    final logs = <String>[];
+    final previousDebugPrint = debugPrint;
+    debugPrint = (message, {wrapWidth}) {
+      if (message != null) logs.add(message);
+    };
+    try {
+      logAppError(
+        const GoogleSignInException(
+          code: GoogleSignInExceptionCode.providerConfigurationError,
+          description: 'Credential Manager provider unavailable',
+          details: 'status=16',
+        ),
+        StackTrace.current,
+        operation: 'auth.sign_in_google',
+        context: {'provider': 'google', 'stage': 'authenticate_google'},
+        includeCauseDetails: true,
+      );
+      logAppError(
+        const AuthException(
+          'Unacceptable audience in id_token',
+          statusCode: '400',
+          code: 'validation_failed',
+        ),
+        StackTrace.current,
+        operation: 'auth.sign_in_google',
+        context: {
+          'provider': 'google',
+          'stage': 'supabase_sign_in_with_id_token',
+        },
+        includeCauseDetails: true,
+      );
+    } finally {
+      debugPrint = previousDebugPrint;
+    }
+
+    final output = logs.join('\n');
+    expect(output, contains('"googleSignInCode":"providerConfigurationError"'));
+    expect(output, contains('Credential Manager provider unavailable'));
+    expect(output, contains('"stage":"authenticate_google"'));
+    expect(output, contains('"authStatusCode":"400"'));
+    expect(output, contains('"authCode":"validation_failed"'));
+    expect(output, contains('Unacceptable audience in id_token'));
+    expect(output, contains('auth.sign_in_google stack'));
   });
 }

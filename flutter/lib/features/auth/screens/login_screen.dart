@@ -9,6 +9,9 @@ import 'package:pickapp/features/auth/services/signup_draft_store.dart';
 import 'package:pickapp/shared/errors/app_failure.dart';
 import 'package:pickapp/shared/models/user_model.dart';
 import 'package:pickapp/shared/widgets/app_error_notice.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+enum _AuthAction { emailPassword, google, apple }
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -29,7 +32,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool _adultConfirmed = false;
   bool _draftCleared = false;
   bool _signupDraftExpired = false;
-  bool _hasSubmittedAction = false;
+  _AuthAction? _lastAuthAction;
+  String? _activeSocialProvider;
   UserRole _selectedRole = UserRole.customer;
   Timer? _draftSaveTimer;
   static const _draftStore = SignupDraftStore();
@@ -38,6 +42,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   void initState() {
     super.initState();
     unawaited(_restoreSignupDraft());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final initialError = ref.read(authProvider).error;
+      if (initialError != null) {
+        final failure = AppFailure.from(initialError);
+        _showFeedbackSnackBar(
+          '${failure.message} (${failure.code})',
+          isError: true,
+        );
+      }
+    });
   }
 
   @override
@@ -117,28 +132,66 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   void _switchAuthMode({required bool signUp}) {
+    ref.read(authProvider.notifier).clearError();
     setState(() {
       _isSignUp = signUp;
       _adultConfirmed = false;
       _signupDraftExpired = false;
-      _hasSubmittedAction = false;
+      _lastAuthAction = null;
     });
+  }
+
+  void _showFeedbackSnackBar(String message, {bool isError = false}) {
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    final colorScheme = Theme.of(context).colorScheme;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: isError ? colorScheme.errorContainer : null,
+          content: Text(
+            message,
+            style: isError
+                ? TextStyle(color: colorScheme.onErrorContainer)
+                : null,
+          ),
+        ),
+      );
+  }
+
+  Future<void> _handleErrorAction(Object error) async {
+    final failure = AppFailure.from(error);
+    if (failure.action == AppFailureAction.refreshSession &&
+        Supabase.instance.client.auth.currentSession != null) {
+      await ref.read(authProvider.notifier).refreshSession();
+      return;
+    }
+    switch (_lastAuthAction) {
+      case _AuthAction.google:
+        await _startSocialSignIn('Google');
+      case _AuthAction.apple:
+        await _startSocialSignIn('Apple');
+      case _AuthAction.emailPassword:
+        await _submit();
+      case null:
+        ref.read(authProvider.notifier).clearError();
+    }
   }
 
   Future<void> _submit() async {
     if (_isSignUp && !_adultConfirmed) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Confirm that you are at least 18 to sign up.'),
-        ),
-      );
+      _showFeedbackSnackBar('Confirm that you are at least 18 to sign up.');
       return;
     }
 
     if (!_formKey.currentState!.validate()) return;
 
-    setState(() => _hasSubmittedAction = true);
+    _lastAuthAction = _AuthAction.emailPassword;
     final authNotifier = ref.read(authProvider.notifier);
+    authNotifier.clearError();
     final email = _emailController.text.trim();
 
     if (_isSignUp) {
@@ -160,14 +213,32 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _startSocialSignIn(String provider) async {
-    setState(() => _hasSubmittedAction = true);
+    _lastAuthAction = provider == 'Google'
+        ? _AuthAction.google
+        : _AuthAction.apple;
+    setState(() => _activeSocialProvider = provider);
     final authNotifier = ref.read(authProvider.notifier);
+    authNotifier.clearError();
 
-    final needsOnboarding = provider == 'Google'
-        ? await authNotifier.signInWithGoogle()
-        : await authNotifier.signInWithApple();
+    var needsOnboarding = false;
+    try {
+      needsOnboarding = provider == 'Google'
+          ? await authNotifier.signInWithGoogle()
+          : await authNotifier.signInWithApple();
+    } finally {
+      if (mounted) {
+        setState(() => _activeSocialProvider = null);
+      }
+    }
 
-    if (!needsOnboarding || !mounted) return;
+    if (!mounted) return;
+    if (!needsOnboarding) {
+      final currentAuthState = ref.read(authProvider);
+      if (!currentAuthState.hasError && currentAuthState.valueOrNull == null) {
+        _showFeedbackSnackBar('$provider sign-in was canceled.');
+      }
+      return;
+    }
 
     UserRole selectedRole = UserRole.customer;
     bool adultConfirmed = false;
@@ -239,7 +310,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       ),
     );
 
-    if (!adultConfirmed || !mounted) return;
+    if (!adultConfirmed || !mounted) {
+      if (mounted) {
+        _showFeedbackSnackBar(
+          'Complete role and age confirmation to finish signing in.',
+        );
+      }
+      return;
+    }
     await authNotifier.finishSocialOnboarding(
       role: selectedRole,
       adultConfirmed: adultConfirmed,
@@ -263,10 +341,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<AsyncValue<UserProfile?>>(authProvider, (previous, next) {
+      if (!next.hasError || next.isLoading) return;
+      if (identical(previous?.error, next.error)) return;
+      final failure = AppFailure.from(next.error!);
+      _showFeedbackSnackBar(
+        '${failure.message} (${failure.code})',
+        isError: true,
+      );
+    });
+
     final authState = ref.watch(authProvider);
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final showErrorBanner = _hasSubmittedAction && authState.hasError;
+    final showErrorBanner = authState.hasError && !authState.isLoading;
 
     return Scaffold(
       body: SafeArea(
@@ -346,9 +434,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               if (showErrorBanner) ...[
                                 AppErrorNotice(
                                   error: authState.error!,
-                                  onAction: () => ref
-                                      .read(authProvider.notifier)
-                                      .refreshSession(),
+                                  onAction: () =>
+                                      _handleErrorAction(authState.error!),
                                 ),
                                 const SizedBox(height: 16),
                               ],
@@ -533,7 +620,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                       ),
                                       onPressed:
                                           authState.isLoading ? null : _submit,
-                                      child: authState.isLoading
+                                      child:
+                                          authState.isLoading &&
+                                              _activeSocialProvider == null
                                           ? const SizedBox(
                                               width: 20,
                                               height: 20,
@@ -578,15 +667,47 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 onPressed: authState.isLoading
                                     ? null
                                     : () => _startSocialSignIn('Google'),
-                                child: const Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    _GoogleGlyphMark(size: 18),
-                                    SizedBox(width: 10),
-                                    Text('Continue with Google'),
-                                  ],
-                                ),
+                                child:
+                                    authState.isLoading &&
+                                        _activeSocialProvider == 'Google'
+                                    ? const Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          SizedBox(
+                                            width: 18,
+                                            height: 18,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                            ),
+                                          ),
+                                          SizedBox(width: 10),
+                                          Flexible(
+                                            child: Text(
+                                              'Signing in with Google...',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                        ],
+                                      )
+                                    : const Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          _GoogleGlyphMark(size: 18),
+                                          SizedBox(width: 10),
+                                          Flexible(
+                                            child: Text(
+                                              'Continue with Google',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                               ),
                               if (defaultTargetPlatform ==
                                   TargetPlatform.iOS) ...[
@@ -599,8 +720,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   onPressed: authState.isLoading
                                       ? null
                                       : () => _startSocialSignIn('Apple'),
-                                  icon: const Icon(Icons.apple),
-                                  label: const Text('Continue with Apple'),
+                                  icon:
+                                      authState.isLoading &&
+                                          _activeSocialProvider == 'Apple'
+                                      ? const SizedBox(
+                                          width: 18,
+                                          height: 18,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : const Icon(Icons.apple),
+                                  label: Text(
+                                    authState.isLoading &&
+                                            _activeSocialProvider == 'Apple'
+                                        ? 'Signing in with Apple...'
+                                        : 'Continue with Apple',
+                                  ),
                                 ),
                               ],
                               const SizedBox(height: 20),

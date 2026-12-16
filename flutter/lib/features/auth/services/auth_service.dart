@@ -23,10 +23,13 @@ class AuthService {
         ? null
         : 'com.tktech.pickapp://login-callback';
 
-    await _client.auth.signInWithOAuth(
+    final launched = await _client.auth.signInWithOAuth(
       OAuthProvider.google,
       redirectTo: redirectTo,
     );
+    if (!launched) {
+      throw StateError('Could not launch browser for Google OAuth sign-in.');
+    }
   }
 
   Future<UserProfile?> completeSocialProfile({
@@ -61,7 +64,7 @@ class AuthService {
     final response = await _client
         .from('profiles')
         .select(
-          'id,email,full_name,phone,avatar_url,role,accepted_legal_version,accepted_legal_at,legal_acceptance_required,created_at',
+          'id,email,full_name,phone,avatar_url,role,age_confirmed_at,accepted_legal_version,accepted_legal_at,legal_acceptance_required,created_at',
         )
         .eq('id', user.id)
         .maybeSingle();
