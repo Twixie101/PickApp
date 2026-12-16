@@ -5,27 +5,38 @@ import 'app_colors.dart';
 abstract final class AppTheme {
   static const _fontFallback = <String>['sans-serif'];
 
+  static const double radiusSm = 10;
+  static const double radiusMd = 14;
+  static const double radiusLg = 16;
+  static const double radiusXl = 20;
+
   static final ThemeData light = _buildTheme(dark: false);
   static final ThemeData dark = _buildTheme(dark: true);
 
-  static TextStyle? _sora(TextStyle? style, FontWeight weight, {Color? color}) {
+  static TextStyle? _sora(
+    TextStyle? style,
+    FontWeight weight, {
+    Color? color,
+    double? height,
+  }) {
     if (style == null) return null;
     return GoogleFonts.sora(
       textStyle: style,
       fontWeight: weight,
-    ).copyWith(color: color, fontFamilyFallback: _fontFallback);
+    ).copyWith(color: color, height: height, fontFamilyFallback: _fontFallback);
   }
 
   static TextStyle? _manrope(
     TextStyle? style,
     FontWeight weight, {
     Color? color,
+    double? height,
   }) {
     if (style == null) return null;
     return GoogleFonts.manrope(
       textStyle: style,
       fontWeight: weight,
-    ).copyWith(color: color, fontFamilyFallback: _fontFallback);
+    ).copyWith(color: color, height: height, fontFamilyFallback: _fontFallback);
   }
 
   static TextTheme _buildTextTheme({
@@ -67,20 +78,43 @@ abstract final class AppTheme {
         base.headlineSmall,
         FontWeight.w600,
         color: primaryText,
+        height: 1.25,
       ),
-      titleLarge: _sora(base.titleLarge, FontWeight.w600, color: primaryText),
-      titleMedium: _sora(base.titleMedium, FontWeight.w600, color: primaryText),
-      titleSmall: _sora(base.titleSmall, FontWeight.w600, color: primaryText),
-      bodyLarge: _manrope(base.bodyLarge, FontWeight.w400, color: primaryText),
+      titleLarge: _sora(
+        base.titleLarge,
+        FontWeight.w600,
+        color: primaryText,
+        height: 1.25,
+      ),
+      titleMedium: _sora(
+        base.titleMedium,
+        FontWeight.w600,
+        color: primaryText,
+        height: 1.3,
+      ),
+      titleSmall: _sora(
+        base.titleSmall,
+        FontWeight.w600,
+        color: primaryText,
+        height: 1.3,
+      ),
+      bodyLarge: _manrope(
+        base.bodyLarge,
+        FontWeight.w400,
+        color: primaryText,
+        height: 1.45,
+      ),
       bodyMedium: _manrope(
         base.bodyMedium,
         FontWeight.w400,
         color: primaryText,
+        height: 1.45,
       ),
       bodySmall: _manrope(
         base.bodySmall,
         FontWeight.w400,
         color: secondaryText,
+        height: 1.4,
       ),
       labelLarge: _manrope(
         base.labelLarge,
@@ -119,8 +153,13 @@ abstract final class AppTheme {
     final brightness = dark ? Brightness.dark : Brightness.light;
     const primaryColor = AppColors.forestEmerald;
     const onPrimaryColor = AppColors.paleHoneydew;
-    const accentColor = AppColors.sageMint;
-    final borderSubtle = border.withValues(alpha: dark ? 0.25 : 0.45);
+    final accentColor = dark ? AppColors.sageMint : AppColors.forestEmerald;
+    final borderSubtle = dark
+        ? border.withValues(alpha: 0.25)
+        : border.withValues(alpha: 0.85);
+    final outlineSubtle = dark
+        ? AppColors.sageMint.withValues(alpha: 0.18)
+        : AppColors.lightOutlineVariant;
     final textTheme = _buildTextTheme(
       brightness: brightness,
       primaryText: primaryText,
@@ -134,17 +173,19 @@ abstract final class AppTheme {
           primaryFixedDim: AppColors.forestEmerald,
           onPrimaryFixed: AppColors.paleHoneydew,
           onPrimaryFixedVariant: AppColors.paleHoneydew,
-          secondary: accentColor,
-          onSecondary: AppColors.obsidianGreen,
+          secondary: dark ? AppColors.sageMint : AppColors.forestEmerald,
+          onSecondary: dark ? AppColors.obsidianGreen : AppColors.paleHoneydew,
           secondaryFixed: AppColors.sageMint,
           secondaryFixedDim: AppColors.sageMint,
           onSecondaryFixed: AppColors.obsidianGreen,
           onSecondaryFixedVariant: AppColors.obsidianGreen,
           surface: surface,
-          surfaceDim: dark ? AppColors.obsidianGreen : AppColors.sageMint,
+          surfaceDim: dark
+              ? AppColors.obsidianGreen
+              : AppColors.lightElevatedSurface,
           surfaceBright: dark
               ? AppColors.evergreenSlate
-              : AppColors.paleHoneydew,
+              : AppColors.lightSurface,
           surfaceContainerLowest: background,
           surfaceContainerLow: surface,
           surfaceContainer: surface,
@@ -153,11 +194,13 @@ abstract final class AppTheme {
           onSurface: primaryText,
           onSurfaceVariant: secondaryText,
           error: dark ? AppColors.darkError : AppColors.lightError,
-          onError: dark ? AppColors.obsidianGreen : AppColors.paleHoneydew,
-          errorContainer: dark ? AppColors.darkPine : AppColors.sageMint,
+          onError: dark ? AppColors.darkErrorContainer : AppColors.lightSurface,
+          errorContainer: dark
+              ? AppColors.darkErrorContainer
+              : AppColors.lightErrorContainer,
           onErrorContainer: dark
-              ? AppColors.paleHoneydew
-              : AppColors.obsidianGreen,
+              ? AppColors.darkOnErrorContainer
+              : AppColors.lightOnErrorContainer,
           primaryContainer: dark
               ? AppColors.evergreenSlate
               : AppColors.lightPrimaryContainer,
@@ -171,7 +214,7 @@ abstract final class AppTheme {
               ? AppColors.paleHoneydew
               : AppColors.obsidianGreen,
           outline: borderSubtle,
-          outlineVariant: border.withValues(alpha: dark ? 0.16 : 0.28),
+          outlineVariant: outlineSubtle,
           tertiary: dark ? AppColors.sageMint : AppColors.forestEmerald,
           onTertiary: dark ? AppColors.obsidianGreen : AppColors.paleHoneydew,
           tertiaryFixed: AppColors.forestEmerald,
@@ -186,12 +229,10 @@ abstract final class AppTheme {
               : AppColors.obsidianGreen,
           shadow: AppColors.obsidianGreen,
           scrim: AppColors.obsidianGreen,
-          inverseSurface: dark ? AppColors.paleHoneydew : AppColors.darkPine,
-          onInverseSurface: dark
-              ? AppColors.obsidianGreen
-              : AppColors.paleHoneydew,
+          inverseSurface: dark ? AppColors.evergreenSlate : AppColors.darkPine,
+          onInverseSurface: AppColors.paleHoneydew,
           inversePrimary: AppColors.sageMint,
-          surfaceTint: AppColors.forestEmerald,
+          surfaceTint: Colors.transparent,
         );
 
     final baseTheme = dark
@@ -209,18 +250,40 @@ abstract final class AppTheme {
         foregroundColor: primaryText,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
+        scrolledUnderElevation: dark ? 0 : 1,
+        shadowColor: AppColors.obsidianGreen.withValues(alpha: 0.08),
         centerTitle: false,
         titleTextStyle: textTheme.titleLarge,
+      ),
+      tabBarTheme: TabBarThemeData(
+        labelColor: accentColor,
+        unselectedLabelColor: secondaryText,
+        indicatorColor: accentColor,
+        dividerColor: borderSubtle,
+        labelStyle: textTheme.labelLarge,
+        unselectedLabelStyle: textTheme.labelMedium,
       ),
       cardTheme: CardThemeData(
         color: surface,
         surfaceTintColor: Colors.transparent,
-        elevation: 0,
+        shadowColor: AppColors.obsidianGreen.withValues(alpha: 0.08),
+        elevation: dark ? 0 : 0.75,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: borderSubtle, width: 1),
+          borderRadius: BorderRadius.circular(radiusLg),
+          side: BorderSide(
+            color: dark
+                ? AppColors.sageMint.withValues(alpha: 0.14)
+                : borderSubtle,
+            width: 1,
+          ),
         ),
+      ),
+      listTileTheme: ListTileThemeData(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        iconColor: secondaryText,
+        titleTextStyle: textTheme.titleSmall,
+        subtitleTextStyle: textTheme.bodySmall,
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
@@ -228,7 +291,7 @@ abstract final class AppTheme {
         hintStyle: textTheme.bodyMedium?.copyWith(color: secondaryText),
         labelStyle: textTheme.bodyMedium?.copyWith(color: secondaryText),
         floatingLabelStyle: textTheme.bodyMedium?.copyWith(
-          color: dark ? AppColors.sageMint : AppColors.forestEmerald,
+          color: accentColor,
           fontWeight: FontWeight.w600,
         ),
         contentPadding: const EdgeInsets.symmetric(
@@ -236,26 +299,27 @@ abstract final class AppTheme {
           vertical: 16,
         ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(radiusMd),
           borderSide: BorderSide(color: borderSubtle),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: borderSubtle),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(radiusMd),
           borderSide: BorderSide(
-            color: dark ? AppColors.sageMint : AppColors.forestEmerald,
-            width: 1.5,
+            color: dark
+                ? AppColors.sageMint.withValues(alpha: 0.24)
+                : borderSubtle,
           ),
         ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(radiusMd),
+          borderSide: BorderSide(color: accentColor, width: 1.5),
+        ),
         errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(radiusMd),
           borderSide: BorderSide(color: colorScheme.error),
         ),
         focusedErrorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(radiusMd),
           borderSide: BorderSide(color: colorScheme.error, width: 1.5),
         ),
       ),
@@ -263,12 +327,13 @@ abstract final class AppTheme {
         style: ElevatedButton.styleFrom(
           foregroundColor: onPrimaryColor,
           backgroundColor: primaryColor,
-          disabledForegroundColor: secondaryText,
+          disabledForegroundColor: secondaryText.withValues(alpha: 0.65),
           disabledBackgroundColor: elevatedSurface,
           minimumSize: const Size.fromHeight(52),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
           elevation: 0,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(radiusMd),
           ),
           textStyle: _buttonTextStyle(FontWeight.w700),
         ),
@@ -277,11 +342,12 @@ abstract final class AppTheme {
         style: FilledButton.styleFrom(
           foregroundColor: onPrimaryColor,
           backgroundColor: primaryColor,
-          disabledForegroundColor: secondaryText,
+          disabledForegroundColor: secondaryText.withValues(alpha: 0.65),
           disabledBackgroundColor: elevatedSurface,
           minimumSize: const Size.fromHeight(52),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(radiusMd),
           ),
           textStyle: _buttonTextStyle(FontWeight.w700),
         ),
@@ -289,23 +355,30 @@ abstract final class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: primaryText,
-          backgroundColor: elevatedSurface,
-          disabledForegroundColor: secondaryText,
+          backgroundColor: dark ? elevatedSurface : surface,
+          disabledForegroundColor: secondaryText.withValues(alpha: 0.65),
           disabledBackgroundColor: surface,
           minimumSize: const Size.fromHeight(52),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
           textStyle: _buttonTextStyle(FontWeight.w600),
-          side: BorderSide(color: borderSubtle, width: 1),
+          side: BorderSide(
+            color: dark
+                ? AppColors.sageMint.withValues(alpha: 0.25)
+                : borderSubtle,
+            width: 1,
+          ),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(radiusMd),
           ),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: dark ? AppColors.sageMint : AppColors.forestEmerald,
+          foregroundColor: accentColor,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           textStyle: _buttonTextStyle(FontWeight.w600),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(radiusMd),
           ),
         ),
       ),
@@ -313,21 +386,56 @@ abstract final class AppTheme {
         backgroundColor: elevatedSurface,
         selectedColor: AppColors.forestEmerald,
         disabledColor: surface,
-        labelStyle: textTheme.labelLarge,
+        labelStyle: WidgetStateTextStyle.resolveWith((states) {
+          final isSelected = states.contains(WidgetState.selected);
+          return textTheme.labelLarge!.copyWith(
+            color: isSelected ? AppColors.paleHoneydew : primaryText,
+          );
+        }),
         secondaryLabelStyle: textTheme.labelLarge?.copyWith(
           color: AppColors.paleHoneydew,
         ),
         checkmarkColor: AppColors.paleHoneydew,
-        side: BorderSide(color: borderSubtle, width: 1),
+        side: BorderSide(
+          color: dark
+              ? AppColors.sageMint.withValues(alpha: 0.16)
+              : borderSubtle,
+          width: 1,
+        ),
         shape: const StadiumBorder(),
       ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return dark ? AppColors.obsidianGreen : AppColors.paleHoneydew;
+          }
+          return secondaryText;
+        }),
+        trackColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return accentColor;
+          }
+          return elevatedSurface;
+        }),
+      ),
       searchBarTheme: SearchBarThemeData(
-        backgroundColor: WidgetStatePropertyAll(elevatedSurface),
-        elevation: const WidgetStatePropertyAll(0),
+        backgroundColor: WidgetStatePropertyAll(
+          dark ? elevatedSurface : surface,
+        ),
+        elevation: WidgetStatePropertyAll(dark ? 0 : 0.75),
+        shadowColor: WidgetStatePropertyAll(
+          AppColors.obsidianGreen.withValues(alpha: 0.08),
+        ),
         surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
-        side: WidgetStatePropertyAll(BorderSide(color: borderSubtle)),
+        side: WidgetStatePropertyAll(
+          BorderSide(
+            color: dark
+                ? AppColors.sageMint.withValues(alpha: 0.16)
+                : borderSubtle,
+          ),
+        ),
         shape: WidgetStatePropertyAll(
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusLg)),
         ),
         textStyle: WidgetStatePropertyAll(textTheme.bodyLarge),
         hintStyle: WidgetStatePropertyAll(
@@ -340,62 +448,69 @@ abstract final class AppTheme {
         modalBackgroundColor: surface,
         surfaceTintColor: Colors.transparent,
         showDragHandle: true,
+        dragHandleColor: secondaryText.withValues(alpha: 0.45),
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(radiusXl)),
         ),
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: surface,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: borderSubtle),
+          borderRadius: BorderRadius.circular(radiusLg),
+          side: BorderSide(
+            color: dark
+                ? AppColors.sageMint.withValues(alpha: 0.18)
+                : borderSubtle,
+          ),
         ),
       ),
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: elevatedSurface,
-        contentTextStyle: textTheme.bodyMedium,
-        actionTextColor: dark ? AppColors.sageMint : AppColors.forestEmerald,
+        backgroundColor: colorScheme.inverseSurface,
+        contentTextStyle: textTheme.bodyMedium?.copyWith(
+          color: colorScheme.onInverseSurface,
+        ),
+        actionTextColor: AppColors.sageMint,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: BorderSide(color: borderSubtle),
+          borderRadius: BorderRadius.circular(radiusMd),
         ),
       ),
       dividerTheme: DividerThemeData(
-        color: borderSubtle,
+        color: outlineSubtle,
         thickness: 1,
         space: 1,
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(
-        color: dark ? AppColors.sageMint : AppColors.forestEmerald,
-        linearTrackColor: border.withValues(alpha: 0.2),
+        color: accentColor,
+        linearTrackColor: border.withValues(alpha: 0.25),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: primaryColor,
         foregroundColor: onPrimaryColor,
+        elevation: 2,
         disabledElevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radiusLg),
+        ),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: AppColors.darkPine,
-        indicatorColor: AppColors.evergreenSlate,
+        backgroundColor: dark ? AppColors.darkPine : surface,
+        indicatorColor: dark
+            ? AppColors.evergreenSlate
+            : AppColors.lightPrimaryContainer,
         elevation: 0,
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return textTheme.labelSmall!.copyWith(
-            color: selected
-                ? AppColors.sageMint
-                : AppColors.paleHoneydew.withValues(alpha: 0.7),
+            color: selected ? accentColor : primaryText.withValues(alpha: 0.72),
             fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
           );
         }),
         iconTheme: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return IconThemeData(
-            color: selected
-                ? AppColors.sageMint
-                : AppColors.paleHoneydew.withValues(alpha: 0.7),
+            color: selected ? accentColor : primaryText.withValues(alpha: 0.72),
           );
         }),
       ),

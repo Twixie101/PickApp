@@ -64,11 +64,20 @@ jobs:
         env:
           PICKAPP_API_BASE_URL: ${{ vars.PICKAPP_API_BASE_URL }}
           GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+          GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
+          GOOGLE_IOS_REVERSED_CLIENT_ID: ${{ vars.GOOGLE_IOS_REVERSED_CLIENT_ID }}
         run: |
           set -euo pipefail
-          api_base_url="${PICKAPP_API_BASE_URL:-https://api.pickapp.local}"
+          api_base_url="${PICKAPP_API_BASE_URL:-}"
           if [[ -z "$PICKAPP_API_BASE_URL" ]]; then
-            echo "::warning::PICKAPP_API_BASE_URL is not configured; falling back to https://api.pickapp.local."
+            echo "::error::PICKAPP_API_BASE_URL is not configured."
+            exit 1
+          fi
+          if [[ -z "$SUPABASE_URL" || -z "$SUPABASE_PUBLISHABLE_KEY" ]]; then
+            echo "::error::SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY are required."
+            exit 1
           fi
           if [[ -n "$GOOGLE_MAPS_API_KEY" ]]; then
             printf 'GOOGLE_MAPS_API_KEY = %s\n' "$GOOGLE_MAPS_API_KEY" \
@@ -77,9 +86,16 @@ jobs:
           else
             echo "::warning::GOOGLE_MAPS_API_KEY is not configured; Google Maps tiles will not load."
           fi
+          if [[ -n "$GOOGLE_IOS_REVERSED_CLIENT_ID" ]]; then
+            printf 'GOOGLE_IOS_REVERSED_CLIENT_ID = %s\n' "$GOOGLE_IOS_REVERSED_CLIENT_ID" \
+              >> ios/Flutter/GoogleMaps.xcconfig
+          fi
           flutter build ios --release --no-codesign \
             --dart-define=FCM_ENABLED=${{ steps.firebase.outputs.enabled }} \
-            --dart-define=PICKAPP_API_BASE_URL="$api_base_url"
+            --dart-define=PICKAPP_API_BASE_URL="$api_base_url" \
+            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+            --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY" \
+            --dart-define=GOOGLE_WEB_CLIENT_ID="$GOOGLE_WEB_CLIENT_ID"
 
       - name: Upload unsigned iOS app
         uses: actions/upload-artifact@v4

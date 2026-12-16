@@ -383,22 +383,37 @@ class _RiderMatchingScreenState extends ConsumerState<RiderMatchingScreen>
               'Goods · in-app payment to vendor:',
               'K ${widget.subtotal.toStringAsFixed(2)}',
             ),
+            const SizedBox(height: 6),
             _currencyDetailLine(
               context,
               'Standard delivery '
                   '(${widget.deliveryQuote.deliveryDistanceKm.toStringAsFixed(1)} km):',
               'K ${widget.deliveryQuote.baseAndDistanceDeliveryFeeZmw.toStringAsFixed(0)}',
             ),
-            if (widget.deliveryQuote.hasOutOfZonePickup)
+            if (widget.deliveryQuote.hasOutOfZonePickup) ...[
+              const SizedBox(height: 6),
               _currencyDetailLine(
                 context,
                 'Extra out-of-zone pickup:',
                 'K ${widget.deliveryQuote.outOfZonePickupFeeZmw.toStringAsFixed(0)}',
               ),
-            _currencyDetailLine(
-              context,
-              'Rider fee · pay separately outside the app:',
-              'K ${widget.deliveryQuote.totalDeliveryFeeZmw.toStringAsFixed(0)}',
+            ],
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.primaryContainer,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: Theme.of(context).colorScheme.outlineVariant,
+                ),
+              ),
+              child: _currencyDetailLine(
+                context,
+                'Rider fee · pay separately outside the app:',
+                'K ${widget.deliveryQuote.totalDeliveryFeeZmw.toStringAsFixed(0)}',
+              ),
             ),
             const Divider(height: 24),
             Text(

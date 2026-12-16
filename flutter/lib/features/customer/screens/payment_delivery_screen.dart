@@ -657,22 +657,28 @@ class _PaymentDeliveryScreenState extends ConsumerState<PaymentDeliveryScreen> {
                       color: Theme.of(context).colorScheme.error,
                     ),
                   ),
-                  TextButton(
-                    onPressed: _loadingLocation || _loadingSuggestions
-                        ? null
-                        : _retryLocation,
-                    child: const Text('Retry location lookup'),
-                  ),
-                  if (_locationFailureCode == 'location_service_disabled' ||
-                      _locationFailureCode == 'location_permission_blocked')
-                    TextButton(
-                      onPressed: _openLocationSettings,
-                      child: Text(
-                        _locationFailureCode == 'location_service_disabled'
-                            ? 'Open location settings'
-                            : 'Open app settings',
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      TextButton(
+                        onPressed: _loadingLocation || _loadingSuggestions
+                            ? null
+                            : _retryLocation,
+                        child: const Text('Retry location lookup'),
                       ),
-                    ),
+                      if (_locationFailureCode == 'location_service_disabled' ||
+                          _locationFailureCode == 'location_permission_blocked')
+                        TextButton(
+                          onPressed: _openLocationSettings,
+                          child: Text(
+                            _locationFailureCode == 'location_service_disabled'
+                                ? 'Open location settings'
+                                : 'Open app settings',
+                          ),
+                        ),
+                    ],
+                  ),
                 ],
                 if (_pickupLocationError != null) ...[
                   const SizedBox(height: 8),
@@ -768,14 +774,40 @@ class _PaymentDeliveryScreenState extends ConsumerState<PaymentDeliveryScreen> {
                   'Payment method',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  'Your selected mobile money method will pay for goods only. Pay the rider separately, directly at delivery; delivery fees are not charged in the app.',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                    ),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        Icons.payments_outlined,
+                        color: Theme.of(context).colorScheme.onPrimaryContainer,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Your selected mobile money method will pay for goods only. Pay the rider separately, directly at delivery; delivery fees are not charged in the app.',
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onPrimaryContainer,
+                                fontWeight: FontWeight.w500,
+                              ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 12),
                 RadioGroup<CustomerPaymentMethod>(
                   groupValue: _paymentMethod,
                   onChanged: (value) {
@@ -864,30 +896,47 @@ class _PaymentDeliveryScreenState extends ConsumerState<PaymentDeliveryScreen> {
             ),
       bottomNavigationBar: cart.isEmpty
           ? null
-          : SafeArea(
-              minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-              child: FilledButton(
-                onPressed:
-                    _submitting ||
-                        _loadingLocation ||
-                        _loadingPickupLocations ||
-                        quote == null
-                    ? null
-                    : () => _continueToMatching(cart),
-                child: _submitting
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Text(
-                        'Pay vendor and request rider · K ${subtotal.toStringAsFixed(2)}',
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          color: Theme.of(context).colorScheme.onPrimary,
-                          fontWeight: FontWeight.w600,
-                          fontFeatures: const [FontFeature.tabularFigures()],
+          : DecoratedBox(
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surface,
+                border: Border(
+                  top: BorderSide(
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                  ),
+                ),
+              ),
+              child: SafeArea(
+                minimum: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                child: FilledButton(
+                  onPressed:
+                      _submitting ||
+                          _loadingLocation ||
+                          _loadingPickupLocations ||
+                          quote == null
+                      ? null
+                      : () => _continueToMatching(cart),
+                  child: _submitting
+                      ? SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Theme.of(context).colorScheme.onPrimary,
+                          ),
+                        )
+                      : Text(
+                          'Pay vendor and request rider · K ${subtotal.toStringAsFixed(2)}',
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.titleSmall
+                              ?.copyWith(
+                                color: Theme.of(context).colorScheme.onPrimary,
+                                fontWeight: FontWeight.w700,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
                         ),
-                      ),
+                ),
               ),
             ),
     );

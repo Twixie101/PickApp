@@ -46,6 +46,10 @@ class _PickAppTruckLoaderState extends State<PickAppTruckLoader>
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     return Semantics(
       liveRegion: true,
       label: widget.message ?? 'Loading PickApp',
@@ -68,6 +72,21 @@ class _PickAppTruckLoaderState extends State<PickAppTruckLoader>
                       suspension: suspension,
                       roadProgress: _roadController.value,
                       wheelRotation: _roadController.value * math.pi * 4,
+                      outlineColor: isDark
+                          ? AppColors.sageMint
+                          : AppColors.obsidianGreen,
+                      roadDashColor: isDark
+                          ? AppColors.sageMint.withValues(alpha: 0.55)
+                          : AppColors.forestEmerald.withValues(alpha: 0.45),
+                      cargoColor: AppColors.paleHoneydew,
+                      cabColor: AppColors.forestEmerald,
+                      windowColor: isDark
+                          ? AppColors.sageMint
+                          : AppColors.paleHoneydew,
+                      lampColor: AppColors.warmAmber,
+                      wheelFillColor: isDark
+                          ? AppColors.evergreenSlate
+                          : AppColors.obsidianGreen,
                     ),
                   );
                 },
@@ -75,12 +94,12 @@ class _PickAppTruckLoaderState extends State<PickAppTruckLoader>
             ),
           ),
           if (widget.message != null) ...[
-            const SizedBox(height: 4),
+            const SizedBox(height: 8),
             Text(
               widget.message!,
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colorScheme.onSurfaceVariant,
               ),
             ),
           ],
@@ -95,11 +114,25 @@ class _TruckPainter extends CustomPainter {
     required this.suspension,
     required this.roadProgress,
     required this.wheelRotation,
+    required this.outlineColor,
+    required this.roadDashColor,
+    required this.cargoColor,
+    required this.cabColor,
+    required this.windowColor,
+    required this.lampColor,
+    required this.wheelFillColor,
   });
 
   final double suspension;
   final double roadProgress;
   final double wheelRotation;
+  final Color outlineColor;
+  final Color roadDashColor;
+  final Color cargoColor;
+  final Color cabColor;
+  final Color windowColor;
+  final Color lampColor;
+  final Color wheelFillColor;
 
   static const _stageWidth = 200.0;
   static const _stageHeight = 100.0;
@@ -129,7 +162,7 @@ class _TruckPainter extends CustomPainter {
   void _paintLamppost(Canvas canvas) {
     final x = _stageWidth * 1.1 - roadProgress * 350;
     final stroke = Paint()
-      ..color = AppColors.darkBorder
+      ..color = outlineColor.withValues(alpha: 0.75)
       ..strokeWidth = 2.4
       ..strokeCap = StrokeCap.round
       ..style = PaintingStyle.stroke;
@@ -142,13 +175,13 @@ class _TruckPainter extends CustomPainter {
         Rect.fromLTWH(x - 11, 5, 8, 6),
         const Radius.circular(2),
       ),
-      Paint()..color = AppColors.warmAmber,
+      Paint()..color = lampColor,
     );
   }
 
   void _paintRoad(Canvas canvas) {
     final baseline = Paint()
-      ..color = AppColors.darkBorder
+      ..color = outlineColor.withValues(alpha: 0.65)
       ..strokeWidth = 1.5
       ..strokeCap = StrokeCap.round;
     canvas.drawLine(
@@ -158,7 +191,7 @@ class _TruckPainter extends CustomPainter {
     );
 
     final dashPaint = Paint()
-      ..color = AppColors.deepEmerald
+      ..color = roadDashColor
       ..strokeWidth = 2
       ..strokeCap = StrokeCap.round;
     for (var index = 0; index < 7; index++) {
@@ -174,18 +207,18 @@ class _TruckPainter extends CustomPainter {
   void _paintTruck(Canvas canvas) {
     const cargoRect = Rect.fromLTWH(39, 38, 84, 27);
     final bodyOutline = Paint()
-      ..color = AppColors.darkBorder
+      ..color = outlineColor
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2;
     final cargo = RRect.fromRectAndRadius(cargoRect, const Radius.circular(4));
     canvas
       ..save()
       ..translate(0, suspension)
-      ..drawRRect(cargo, Paint()..color = AppColors.paleMint)
+      ..drawRRect(cargo, Paint()..color = cargoColor)
       ..drawRRect(cargo, bodyOutline);
 
     final cargoStripe = Paint()
-      ..color = AppColors.primaryEmerald
+      ..color = cabColor
       ..strokeWidth = 4;
     canvas.drawLine(const Offset(45, 59), const Offset(116, 59), cargoStripe);
 
@@ -197,7 +230,7 @@ class _TruckPainter extends CustomPainter {
       ..lineTo(123, 65)
       ..close();
     canvas
-      ..drawPath(cabPath, Paint()..color = AppColors.primaryEmerald)
+      ..drawPath(cabPath, Paint()..color = cabColor)
       ..drawPath(cabPath, bodyOutline);
 
     final windshieldPath = Path()
@@ -205,19 +238,19 @@ class _TruckPainter extends CustomPainter {
       ..quadraticBezierTo(151, 51, 155, 57)
       ..lineTo(147, 57)
       ..close();
-    canvas.drawPath(windshieldPath, Paint()..color = AppColors.brightEmerald);
+    canvas.drawPath(windshieldPath, Paint()..color = windowColor);
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         const Rect.fromLTWH(153, 60, 6, 3),
         const Radius.circular(1.5),
       ),
-      Paint()..color = AppColors.deepEmerald,
+      Paint()..color = lampColor,
     );
     canvas.drawLine(
       const Offset(39, 65),
       const Offset(160, 65),
       Paint()
-        ..color = AppColors.darkBorder
+        ..color = outlineColor
         ..strokeWidth = 2,
     );
 
@@ -228,13 +261,13 @@ class _TruckPainter extends CustomPainter {
 
   void _paintWheel(Canvas canvas, Offset center) {
     const radius = 12.0;
-    final wheelPaint = Paint()..color = AppColors.darkBorder;
+    final wheelPaint = Paint()..color = wheelFillColor;
     canvas.drawCircle(center, radius, wheelPaint);
     canvas.drawCircle(
       center,
       7,
       Paint()
-        ..color = AppColors.brightEmerald
+        ..color = windowColor
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2,
     );
@@ -244,7 +277,7 @@ class _TruckPainter extends CustomPainter {
       ..translate(center.dx, center.dy)
       ..rotate(wheelRotation);
     final spokePaint = Paint()
-      ..color = AppColors.paleMint
+      ..color = cargoColor
       ..strokeWidth = 1.5
       ..strokeCap = StrokeCap.round;
     for (var index = 0; index < 4; index++) {
@@ -253,12 +286,13 @@ class _TruckPainter extends CustomPainter {
     }
     canvas
       ..restore()
-      ..drawCircle(center, 2.2, Paint()..color = AppColors.paleMint);
+      ..drawCircle(center, 2.2, Paint()..color = cargoColor);
   }
 
   @override
   bool shouldRepaint(covariant _TruckPainter oldDelegate) =>
       suspension != oldDelegate.suspension ||
       roadProgress != oldDelegate.roadProgress ||
-      wheelRotation != oldDelegate.wheelRotation;
+      wheelRotation != oldDelegate.wheelRotation ||
+      outlineColor != oldDelegate.outlineColor;
 }

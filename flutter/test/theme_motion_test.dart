@@ -1,9 +1,30 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:pickapp/shared/errors/app_failure.dart';
 import 'package:pickapp/shared/theme/app_colors.dart';
 import 'package:pickapp/shared/theme/app_theme.dart';
+import 'package:pickapp/shared/widgets/app_error_notice.dart';
 import 'package:pickapp/shared/widgets/pickapp_truck_loader.dart';
+
+double _contrastRatio(Color foreground, Color background) {
+  double relativeLuminance(Color c) {
+    double channel(double v) => v <= 0.03928
+        ? v / 12.92
+        : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
+    return 0.2126 * channel(c.r) +
+        0.7152 * channel(c.g) +
+        0.0722 * channel(c.b);
+  }
+
+  final l1 = relativeLuminance(foreground);
+  final l2 = relativeLuminance(background);
+  final bright = math.max(l1, l2);
+  final dark = math.min(l1, l2);
+  return (bright + 0.05) / (dark + 0.05);
+}
 
 void main() {
   setUpAll(() {
@@ -125,4 +146,91 @@ void main() {
     await tester.pump(const Duration(milliseconds: 700));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'light and dark themes meet WCAG AA contrast and distinct surface tiers',
+    (tester) async {
+      expect(
+        AppTheme.light.scaffoldBackgroundColor,
+        isNot(AppTheme.light.colorScheme.surface),
+      );
+      expect(
+        AppTheme.light.colorScheme.surface,
+        isNot(AppTheme.light.colorScheme.surfaceContainerHigh),
+      );
+      expect(
+        AppTheme.light.navigationBarTheme.backgroundColor,
+        AppColors.lightSurface,
+      );
+
+      final selectedChipLabel =
+          (AppTheme.light.chipTheme.labelStyle! as WidgetStateTextStyle)
+              .resolve({WidgetState.selected});
+      expect(selectedChipLabel.color, AppColors.paleHoneydew);
+      expect(
+        _contrastRatio(AppColors.paleHoneydew, AppColors.forestEmerald),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        _contrastRatio(
+          AppTheme.light.colorScheme.onSurface,
+          AppTheme.light.colorScheme.surface,
+        ),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        _contrastRatio(
+          AppTheme.light.colorScheme.onSurfaceVariant,
+          AppTheme.light.colorScheme.surface,
+        ),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        _contrastRatio(
+          AppTheme.light.colorScheme.onErrorContainer,
+          AppTheme.light.colorScheme.errorContainer,
+        ),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        _contrastRatio(
+          AppTheme.dark.colorScheme.onSurface,
+          AppTheme.dark.colorScheme.surface,
+        ),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        _contrastRatio(
+          AppTheme.dark.colorScheme.onErrorContainer,
+          AppTheme.dark.colorScheme.errorContainer,
+        ),
+        greaterThanOrEqualTo(4.5),
+      );
+
+      for (final theme in [AppTheme.light, AppTheme.dark]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: Scaffold(
+              body: Column(
+                children: [
+                  AppErrorNotice(
+                    error: const AppFailure(
+                      code: 'test_error',
+                      message: 'Could not reach PickApp.',
+                    ),
+                    onAction: () {},
+                  ),
+                  const PickAppTruckLoader(message: 'Loading'),
+                ],
+              ),
+            ),
+          ),
+        );
+        expect(find.text('Could not reach PickApp.'), findsOneWidget);
+        expect(find.text('Try again'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
 }

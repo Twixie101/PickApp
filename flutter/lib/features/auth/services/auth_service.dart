@@ -1,8 +1,58 @@
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:pickapp/shared/models/user_model.dart';
 
 class AuthService {
   SupabaseClient get _client => Supabase.instance.client;
+
+  Future<bool> hasExistingProfile() async {
+    final user = _client.auth.currentUser;
+    if (user == null) return false;
+
+    final row = await _client
+        .from('profiles')
+        .select('id')
+        .eq('id', user.id)
+        .maybeSingle();
+
+    return row != null;
+  }
+
+  Future<void> signInWithGoogleOAuthBrowser() async {
+    final redirectTo = kIsWeb
+        ? null
+        : 'com.tktech.pickapp://login-callback';
+
+    await _client.auth.signInWithOAuth(
+      OAuthProvider.google,
+      redirectTo: redirectTo,
+    );
+  }
+
+  Future<UserProfile?> completeSocialProfile({
+    required UserRole role,
+    required DateTime ageConfirmedAt,
+  }) async {
+    final user = _client.auth.currentUser;
+    if (user == null) throw StateError('Sign in is required');
+
+    final metadata = user.userMetadata ?? const <String, dynamic>{};
+    final fullName = (metadata['full_name'] ?? metadata['name'])?.toString();
+    final avatarUrl = (metadata['avatar_url'] ?? metadata['picture'])
+        ?.toString();
+
+    await _client.rpc(
+      'complete_social_profile',
+      params: {
+        'p_role': role.name,
+        'p_age_confirmed_at': ageConfirmedAt.toUtc().toIso8601String(),
+        'p_full_name': fullName,
+        'p_avatar_url': avatarUrl,
+      },
+    );
+
+    return getCurrentUserProfile();
+  }
 
   Future<UserProfile?> getCurrentUserProfile() async {
     final user = _client.auth.currentUser;

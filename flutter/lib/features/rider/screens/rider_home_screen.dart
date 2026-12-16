@@ -259,10 +259,21 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen> {
         children: [
           if (_locationError != null)
             MaterialBanner(
-              content: Text('Location sharing issue: $_locationError'),
+              backgroundColor: Theme.of(context).colorScheme.errorContainer,
+              content: Text(
+                'Location sharing issue: $_locationError',
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.onErrorContainer,
+                ),
+              ),
               actions: [
                 TextButton(
                   onPressed: () => unawaited(_startLocationSharing()),
+                  style: TextButton.styleFrom(
+                    foregroundColor: Theme.of(
+                      context,
+                    ).colorScheme.onErrorContainer,
+                  ),
                   child: const Text('Retry'),
                 ),
               ],
@@ -294,30 +305,33 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen> {
                       order.deliveryStatus == DeliveryStatus.pickingUp ||
                       order.deliveryStatus == DeliveryStatus.inTransit,
                 );
-                return ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    _RiderEarningsCard(riderId: widget.riderId),
-                    const SizedBox(height: 16),
-                    if (items.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 28),
-                        child: Center(
-                          child: Text(
-                            'No rider requests or active deliveries.',
+                return SafeArea(
+                  top: false,
+                  child: ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      _RiderEarningsCard(riderId: widget.riderId),
+                      const SizedBox(height: 16),
+                      if (items.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 28),
+                          child: Center(
+                            child: Text(
+                              'No rider requests or active deliveries.',
+                            ),
                           ),
-                        ),
-                      )
-                    else
-                      for (final order in items)
-                        _orderCard(
-                          context,
-                          order,
-                          canAccept:
-                              !hasActiveDelivery && _acceptingOrderId == null,
-                          isAccepting: _acceptingOrderId == order.id,
-                        ),
-                  ],
+                        )
+                      else
+                        for (final order in items)
+                          _orderCard(
+                            context,
+                            order,
+                            canAccept:
+                                !hasActiveDelivery && _acceptingOrderId == null,
+                            isAccepting: _acceptingOrderId == order.id,
+                          ),
+                    ],
+                  ),
                 );
               },
             ),
@@ -354,7 +368,9 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen> {
             const SizedBox(height: 6),
             Text(
               _statusLabel(order.deliveryStatus),
-              style: TextStyle(color: Theme.of(context).colorScheme.secondary),
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                color: Theme.of(context).colorScheme.primary,
+              ),
             ),
             if (order.riderPayoutZmw > 0) ...[
               const SizedBox(height: 8),

@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pickapp/features/auth/providers/auth_provider.dart';
 import 'package:pickapp/features/auth/services/signup_draft_store.dart';
@@ -21,13 +23,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _passwordController = TextEditingController();
   final _fullNameController = TextEditingController();
   final _phoneController = TextEditingController();
+
   bool _isSignUp = false;
+  bool _obscurePassword = true;
   bool _adultConfirmed = false;
   bool _draftCleared = false;
   bool _signupDraftExpired = false;
+  bool _hasSubmittedAction = false;
   UserRole _selectedRole = UserRole.customer;
   Timer? _draftSaveTimer;
   static const _draftStore = SignupDraftStore();
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_restoreSignupDraft());
+  }
 
   @override
   void dispose() {
@@ -56,12 +67,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         return;
       }
 
-      final role = UserRole.values.where((value) => value.name == draft.role);
+      final matchingRoles = UserRole.values.where(
+        (value) => value.name == draft.role,
+      );
       setState(() {
         _emailController.text = draft.email;
         _fullNameController.text = draft.fullName;
         _phoneController.text = draft.phone;
-        if (role.isNotEmpty) _selectedRole = role.first;
+        if (matchingRoles.isNotEmpty) _selectedRole = matchingRoles.first;
         _isSignUp = true;
       });
     } catch (error, stackTrace) {
@@ -103,6 +116,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
+  void _switchAuthMode({required bool signUp}) {
+    setState(() {
+      _isSignUp = signUp;
+      _adultConfirmed = false;
+      _signupDraftExpired = false;
+      _hasSubmittedAction = false;
+    });
+  }
+
   Future<void> _submit() async {
     if (_isSignUp && !_adultConfirmed) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -112,8 +134,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       );
       return;
     }
+
     if (!_formKey.currentState!.validate()) return;
 
+    setState(() => _hasSubmittedAction = true);
     final authNotifier = ref.read(authProvider.notifier);
     final email = _emailController.text.trim();
 
@@ -129,21 +153,105 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     } else {
       await authNotifier.signIn(email, _passwordController.text);
     }
+
     if (ref.read(authProvider).value != null) {
       await _clearSignupDraft();
     }
   }
 
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_restoreSignupDraft());
+  Future<void> _startSocialSignIn(String provider) async {
+    setState(() => _hasSubmittedAction = true);
+    final authNotifier = ref.read(authProvider.notifier);
+
+    final needsOnboarding = provider == 'Google'
+        ? await authNotifier.signInWithGoogle()
+        : await authNotifier.signInWithApple();
+
+    if (!needsOnboarding || !mounted) return;
+
+    UserRole selectedRole = UserRole.customer;
+    bool adultConfirmed = false;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) => SafeArea(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              20,
+              20,
+              20 + MediaQuery.viewInsetsOf(context).bottom,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Set up your $provider account',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 16),
+                DropdownButtonFormField<UserRole>(
+                  initialValue: selectedRole,
+                  decoration: const InputDecoration(labelText: 'Role'),
+                  items: UserRole.values
+                      .map(
+                        (role) => DropdownMenuItem<UserRole>(
+                          value: role,
+                          child: Text(_roleLabel(role)),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (value) {
+                    if (value != null) {
+                      setSheetState(() => selectedRole = value);
+                    }
+                  },
+                ),
+                const SizedBox(height: 12),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  value: adultConfirmed,
+                  onChanged: (value) =>
+                      setSheetState(() => adultConfirmed = value ?? false),
+                  title: const Text(
+                    'I confirm that I am at least 18 years old.',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                    shape: const StadiumBorder(),
+                  ),
+                  onPressed: adultConfirmed
+                      ? () => Navigator.of(sheetContext).pop()
+                      : null,
+                  child: const Text('Continue'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    if (!adultConfirmed || !mounted) return;
+    await authNotifier.finishSocialOnboarding(
+      role: selectedRole,
+      adultConfirmed: adultConfirmed,
+    );
   }
 
   String _roleLabel(UserRole role) {
     switch (role.name) {
       case 'customer':
         return 'Customer';
+      case 'vendor':
+        return 'Vendor';
       case 'rider':
         return 'Rider';
       case 'shopper':
@@ -156,223 +264,384 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authProvider);
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final showErrorBanner = _hasSubmittedAction && authState.hasError;
 
     return Scaffold(
-      appBar: AppBar(title: Text(_isSignUp ? 'Sign Up' : 'Login')),
-      body: LayoutBuilder(
-        builder: (context, constraints) => SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: constraints.maxHeight),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 480),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const SizedBox(height: 12),
-                    Column(
-                      children: [
-                        Image.asset(
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: math.max(0, constraints.maxHeight - 56),
+              ),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 440),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(
+                        child: Image.asset(
                           'assets/branding/pickapp_wordmark.jpg',
-                          height: 112,
+                          height: 68,
                           fit: BoxFit.contain,
-                          errorBuilder: (context, error, stackTrace) => Icon(
-                            Icons.storefront_outlined,
-                            size: 72,
-                            color: Theme.of(context).colorScheme.primary,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Local finds, delivered with care.',
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.bodyMedium
-                              ?.copyWith(
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.onSurface.withValues(alpha: 0.68),
+                          errorBuilder: (context, error, stackTrace) => Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.storefront_outlined,
+                                size: 32,
+                                color: colorScheme.primary,
                               ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 28),
-                    if (authState.hasError) ...[
-                      AppErrorNotice(
-                        error: authState.error!,
-                        onAction: () =>
-                            ref.read(authProvider.notifier).refreshSession(),
-                      ),
-                      const SizedBox(height: 16),
-                    ],
-                    if (_signupDraftExpired) ...[
-                      const Card(
-                        child: ListTile(
-                          leading: Icon(Icons.info_outline),
-                          title: Text('Saved sign-up details expired'),
-                          subtitle: Text(
-                            'They were cleared for your privacy. You can start a new sign-up at any time.',
+                              const SizedBox(width: 8),
+                              Text(
+                                'PickApp',
+                                style: theme.textTheme.headlineSmall?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
                       const SizedBox(height: 16),
-                    ],
-                    Form(
-                      key: _formKey,
-                      child: Column(
-                        children: [
-                          if (_isSignUp) ...[
-                            TextFormField(
-                              controller: _fullNameController,
-                              onChanged: (_) => _scheduleDraftSave(),
-                              textInputAction: TextInputAction.next,
-                              decoration: const InputDecoration(
-                                labelText: 'Full name',
-                              ),
-                              validator: (value) {
-                                if (_isSignUp &&
-                                    (value == null || value.trim().isEmpty)) {
-                                  return 'Please enter your full name';
-                                }
-                                return null;
-                              },
-                            ),
-                            const SizedBox(height: 16),
-                            TextFormField(
-                              controller: _phoneController,
-                              onChanged: (_) => _scheduleDraftSave(),
-                              textInputAction: TextInputAction.next,
-                              keyboardType: TextInputType.phone,
-                              decoration: const InputDecoration(
-                                labelText: 'Phone number',
-                                hintText: 'e.g. +260 97 000 0000',
-                              ),
-                              validator: (value) {
-                                if (!_isSignUp) return null;
-                                final digitsOnly = (value ?? '').replaceAll(
-                                  RegExp(r'\D'),
-                                  '',
-                                );
-                                if (digitsOnly.isEmpty) {
-                                  return 'Please enter your phone number';
-                                }
-                                if (digitsOnly.length < 9) {
-                                  return 'Please enter a valid phone number';
-                                }
-                                return null;
-                              },
-                            ),
-                            const SizedBox(height: 16),
-                            DropdownButtonFormField<UserRole>(
-                              initialValue: _selectedRole,
-                              decoration: const InputDecoration(
-                                labelText: 'Role',
-                              ),
-                              items: UserRole.values
-                                  .map(
-                                    (role) => DropdownMenuItem<UserRole>(
-                                      value: role,
-                                      child: Text(_roleLabel(role)),
-                                    ),
-                                  )
-                                  .toList(),
-                              onChanged: authState.isLoading
-                                  ? null
-                                  : (value) {
-                                      if (value != null) {
-                                        setState(() => _selectedRole = value);
-                                        _scheduleDraftSave();
-                                      }
-                                    },
-                            ),
-                            const SizedBox(height: 16),
-                            CheckboxListTile(
-                              contentPadding: EdgeInsets.zero,
-                              controlAffinity: ListTileControlAffinity.leading,
-                              value: _adultConfirmed,
-                              onChanged: authState.isLoading
-                                  ? null
-                                  : (value) => setState(
-                                      () => _adultConfirmed = value ?? false,
-                                    ),
-                              title: const Text(
-                                'I confirm that I am at least 18 years old.',
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                          ],
-                          TextFormField(
-                            controller: _emailController,
-                            onChanged: (_) => _scheduleDraftSave(),
-                            decoration: const InputDecoration(
-                              labelText: 'Email',
-                            ),
-                            keyboardType: TextInputType.emailAddress,
-                            textInputAction: TextInputAction.next,
-                            autocorrect: false,
-                            validator: (value) {
-                              final email = value?.trim() ?? '';
-                              if (email.isEmpty) return 'Please enter email';
-                              if (!email.contains('@') ||
-                                  !email.contains('.')) {
-                                return 'Please enter valid email';
-                              }
-                              return null;
-                            },
-                          ),
-                          const SizedBox(height: 16),
-                          TextFormField(
-                            controller: _passwordController,
-                            decoration: const InputDecoration(
-                              labelText: 'Password',
-                            ),
-                            obscureText: true,
-                            textInputAction: TextInputAction.done,
-                            onFieldSubmitted: (_) =>
-                                authState.isLoading ? null : _submit(),
-                            validator: (value) {
-                              if (value == null || value.isEmpty) {
-                                return 'Please enter password';
-                              }
-                              if (value.length < 8) {
-                                return 'Password must be at least 8 characters';
-                              }
-                              return null;
-                            },
-                          ),
-                          const SizedBox(height: 24),
-                          ElevatedButton(
-                            onPressed: authState.isLoading ? null : _submit,
-                            child: authState.isLoading
-                                ? const SizedBox(
-                                    width: 20,
-                                    height: 20,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : Text(_isSignUp ? 'Sign Up' : 'Login'),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    TextButton(
-                      onPressed: authState.isLoading
-                          ? null
-                          : () => setState(() {
-                              _isSignUp = !_isSignUp;
-                              _adultConfirmed = false;
-                              _signupDraftExpired = false;
-                            }),
-                      child: Text(
+                      Text(
                         _isSignUp
-                            ? 'Already have an account? Login'
-                            : "Don't have an account? Sign Up",
+                            ? 'Join PickApp — fast local delivery in Lusaka'
+                            : 'Sign in to PickApp',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 6),
+                      Text(
+                        'Local finds, delivered with care.',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colorScheme.onSurface.withValues(alpha: 0.7),
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      Card(
+                        elevation: 2,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          side: BorderSide(
+                            color: colorScheme.outlineVariant.withValues(
+                              alpha: 0.45,
+                            ),
+                          ),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (showErrorBanner) ...[
+                                AppErrorNotice(
+                                  error: authState.error!,
+                                  onAction: () => ref
+                                      .read(authProvider.notifier)
+                                      .refreshSession(),
+                                ),
+                                const SizedBox(height: 16),
+                              ],
+                              if (_signupDraftExpired) ...[
+                                Container(
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(12),
+                                    color: colorScheme.surfaceContainerHighest
+                                        .withValues(alpha: 0.6),
+                                  ),
+                                  child: const Text(
+                                    'Saved sign-up details expired and were cleared for your privacy.',
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                              ],
+                              Form(
+                                key: _formKey,
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    if (_isSignUp) ...[
+                                      TextFormField(
+                                        controller: _fullNameController,
+                                        onChanged: (_) => _scheduleDraftSave(),
+                                        textInputAction: TextInputAction.next,
+                                        decoration: const InputDecoration(
+                                          labelText: 'Full name',
+                                          border: OutlineInputBorder(),
+                                        ),
+                                        validator: (value) {
+                                          if (_isSignUp &&
+                                              (value == null ||
+                                                  value.trim().isEmpty)) {
+                                            return 'Please enter your full name';
+                                          }
+                                          return null;
+                                        },
+                                      ),
+                                      const SizedBox(height: 16),
+                                      TextFormField(
+                                        controller: _phoneController,
+                                        onChanged: (_) => _scheduleDraftSave(),
+                                        textInputAction: TextInputAction.next,
+                                        keyboardType: TextInputType.phone,
+                                        decoration: const InputDecoration(
+                                          labelText: 'Phone number',
+                                          hintText: 'e.g. +260 97 000 0000',
+                                          border: OutlineInputBorder(),
+                                        ),
+                                        validator: (value) {
+                                          if (!_isSignUp) return null;
+                                          final digitsOnly = (value ?? '')
+                                              .replaceAll(RegExp(r'\D'), '');
+                                          if (digitsOnly.isEmpty) {
+                                            return 'Please enter your phone number';
+                                          }
+                                          if (digitsOnly.length < 9) {
+                                            return 'Please enter a valid phone number';
+                                          }
+                                          return null;
+                                        },
+                                      ),
+                                      const SizedBox(height: 16),
+                                      DropdownButtonFormField<UserRole>(
+                                        initialValue: _selectedRole,
+                                        decoration: const InputDecoration(
+                                          labelText: 'Role',
+                                          border: OutlineInputBorder(),
+                                        ),
+                                        items: UserRole.values
+                                            .map(
+                                              (role) => DropdownMenuItem<UserRole>(
+                                                value: role,
+                                                child: Text(_roleLabel(role)),
+                                              ),
+                                            )
+                                            .toList(),
+                                        onChanged: authState.isLoading
+                                            ? null
+                                            : (value) {
+                                                if (value != null) {
+                                                  setState(
+                                                    () => _selectedRole = value,
+                                                  );
+                                                  _scheduleDraftSave();
+                                                }
+                                              },
+                                      ),
+                                      const SizedBox(height: 16),
+                                    ],
+                                    TextFormField(
+                                      controller: _emailController,
+                                      onChanged: (_) => _scheduleDraftSave(),
+                                      keyboardType: TextInputType.emailAddress,
+                                      textInputAction: TextInputAction.next,
+                                      autocorrect: false,
+                                      decoration: const InputDecoration(
+                                        labelText: 'Email',
+                                        border: OutlineInputBorder(),
+                                      ),
+                                      validator: (value) {
+                                        final email = value?.trim() ?? '';
+                                        if (email.isEmpty) {
+                                          return 'Please enter email';
+                                        }
+                                        if (!email.contains('@') ||
+                                            !email.contains('.')) {
+                                          return 'Please enter valid email';
+                                        }
+                                        return null;
+                                      },
+                                    ),
+                                    const SizedBox(height: 16),
+                                    TextFormField(
+                                      controller: _passwordController,
+                                      obscureText: _obscurePassword,
+                                      textInputAction: TextInputAction.done,
+                                      onFieldSubmitted: (_) =>
+                                          authState.isLoading ? null : _submit(),
+                                      decoration: InputDecoration(
+                                        labelText: 'Password',
+                                        border: const OutlineInputBorder(),
+                                        suffixIcon: TextButton(
+                                          onPressed: () => setState(
+                                            () => _obscurePassword =
+                                                !_obscurePassword,
+                                          ),
+                                          child: Text(
+                                            _obscurePassword
+                                                ? 'Show'
+                                                : 'Hide',
+                                          ),
+                                        ),
+                                      ),
+                                      validator: (value) {
+                                        if (value == null || value.isEmpty) {
+                                          return 'Please enter password';
+                                        }
+                                        if (value.length < 8) {
+                                          return 'Password must be at least 8 characters';
+                                        }
+                                        return null;
+                                      },
+                                    ),
+                                    if (_isSignUp) ...[
+                                      const SizedBox(height: 12),
+                                      CheckboxListTile(
+                                        contentPadding: EdgeInsets.zero,
+                                        controlAffinity:
+                                            ListTileControlAffinity.leading,
+                                        value: _adultConfirmed,
+                                        onChanged: authState.isLoading
+                                            ? null
+                                            : (value) => setState(
+                                                () => _adultConfirmed =
+                                                    value ?? false,
+                                              ),
+                                        title: const Text(
+                                          'I confirm that I am at least 18 years old.',
+                                        ),
+                                      ),
+                                      const SizedBox(height: 8),
+                                    ] else
+                                      const SizedBox(height: 16),
+                                    Text(
+                                      'By continuing, you agree to PickApp\'s Terms of Service and Privacy Policy.',
+                                      textAlign: TextAlign.center,
+                                      style: theme.textTheme.bodySmall?.copyWith(
+                                        color: colorScheme.onSurface.withValues(
+                                          alpha: 0.68,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 16),
+                                    FilledButton(
+                                      style: FilledButton.styleFrom(
+                                        minimumSize: const Size.fromHeight(48),
+                                        shape: const StadiumBorder(),
+                                      ),
+                                      onPressed:
+                                          authState.isLoading ? null : _submit,
+                                      child: authState.isLoading
+                                          ? const SizedBox(
+                                              width: 20,
+                                              height: 20,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                              ),
+                                            )
+                                          : Text(
+                                              _isSignUp
+                                                  ? 'Agree & Join'
+                                                  : 'Sign in',
+                                            ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 20),
+                              Row(
+                                children: [
+                                  const Expanded(child: Divider()),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                    ),
+                                    child: Text(
+                                      'or',
+                                      style: theme.textTheme.bodySmall?.copyWith(
+                                        color: colorScheme.onSurface
+                                            .withValues(alpha: 0.65),
+                                      ),
+                                    ),
+                                  ),
+                                  const Expanded(child: Divider()),
+                                ],
+                              ),
+                              const SizedBox(height: 20),
+                              OutlinedButton(
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size.fromHeight(48),
+                                  shape: const StadiumBorder(),
+                                ),
+                                onPressed: authState.isLoading
+                                    ? null
+                                    : () => _startSocialSignIn('Google'),
+                                child: const Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    _GoogleGlyphMark(size: 18),
+                                    SizedBox(width: 10),
+                                    Text('Continue with Google'),
+                                  ],
+                                ),
+                              ),
+                              if (defaultTargetPlatform ==
+                                  TargetPlatform.iOS) ...[
+                                const SizedBox(height: 12),
+                                FilledButton.icon(
+                                  style: FilledButton.styleFrom(
+                                    minimumSize: const Size.fromHeight(48),
+                                    shape: const StadiumBorder(),
+                                  ),
+                                  onPressed: authState.isLoading
+                                      ? null
+                                      : () => _startSocialSignIn('Apple'),
+                                  icon: const Icon(Icons.apple),
+                                  label: const Text('Continue with Apple'),
+                                ),
+                              ],
+                              const SizedBox(height: 20),
+                              Center(
+                                child: Wrap(
+                                  alignment: WrapAlignment.center,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Text(
+                                      _isSignUp
+                                          ? 'Already on PickApp? '
+                                          : 'New to PickApp? ',
+                                      style: theme.textTheme.bodyMedium,
+                                    ),
+                                    TextButton(
+                                      style: TextButton.styleFrom(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 4,
+                                        ),
+                                        minimumSize: Size.zero,
+                                        tapTargetSize:
+                                            MaterialTapTargetSize.shrinkWrap,
+                                      ),
+                                      onPressed: authState.isLoading
+                                          ? null
+                                          : () => _switchAuthMode(
+                                              signUp: !_isSignUp,
+                                            ),
+                                      child: Text(
+                                        _isSignUp ? 'Sign in' : 'Join now',
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -381,4 +650,54 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       ),
     );
   }
+}
+
+class _GoogleGlyphMark extends StatelessWidget {
+  const _GoogleGlyphMark({required this.size});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(painter: _GoogleGlyphPainter()),
+    );
+  }
+}
+
+class _GoogleGlyphPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final radius = size.width / 2;
+    final center = Offset(size.width / 2, size.height / 2);
+    final arcRect = Rect.fromCircle(center: center, radius: radius * 0.74);
+    final strokeWidth = size.width * 0.2;
+
+    Paint segment(Color color) => Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.butt;
+
+    canvas.drawArc(arcRect, -0.55, -1.75, false, segment(const Color(0xFFEA4335)));
+    canvas.drawArc(arcRect, -2.30, -1.45, false, segment(const Color(0xFFFBBC05)));
+    canvas.drawArc(arcRect, 2.53, -1.22, false, segment(const Color(0xFF34A853)));
+    canvas.drawArc(arcRect, 1.25, -1.80, false, segment(const Color(0xFF4285F4)));
+
+    final barPaint = Paint()
+      ..color = const Color(0xFF4285F4)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth;
+
+    canvas.drawLine(
+      Offset(center.dx, center.dy),
+      Offset(center.dx + radius * 0.78, center.dy),
+      barPaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

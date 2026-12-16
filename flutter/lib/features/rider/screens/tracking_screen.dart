@@ -139,81 +139,84 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
                       top: Radius.circular(20),
                     ),
                   ),
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
-                    children: [
-                      _DeliveryProgress(status: order.deliveryStatus),
-                      const SizedBox(height: 16),
-                      Card(
-                        child: ListTile(
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 4,
-                          ),
-                          leading: rider?.avatarUrl?.isNotEmpty == true
-                              ? CircleAvatar(
-                                  backgroundImage: NetworkImage(
-                                    rider!.avatarUrl!,
-                                  ),
-                                )
-                              : CircleAvatar(
-                                  backgroundColor: Theme.of(
-                                    context,
-                                  ).colorScheme.surfaceContainerHigh,
-                                  child: Icon(
-                                    Icons.delivery_dining,
-                                    color: Theme.of(
+                  child: SafeArea(
+                    top: false,
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+                      children: [
+                        _DeliveryProgress(status: order.deliveryStatus),
+                        const SizedBox(height: 16),
+                        Card(
+                          child: ListTile(
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 4,
+                            ),
+                            leading: rider?.avatarUrl?.isNotEmpty == true
+                                ? CircleAvatar(
+                                    backgroundImage: NetworkImage(
+                                      rider!.avatarUrl!,
+                                    ),
+                                  )
+                                : CircleAvatar(
+                                    backgroundColor: Theme.of(
                                       context,
-                                    ).colorScheme.onSurface,
+                                    ).colorScheme.surfaceContainerHigh,
+                                    child: Icon(
+                                      Icons.delivery_dining,
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.onSurface,
+                                    ),
                                   ),
-                                ),
-                          title: Text(_statusLabel(order.deliveryStatus)),
-                          subtitle: riderState?.hasError == true
-                              ? AppErrorNotice(
-                                  compact: true,
-                                  error: riderState!.error!,
-                                  onAction: () => recoverAppFailure(
-                                    riderState.error!,
-                                    refreshSession: () => ref
-                                        .read(authProvider.notifier)
-                                        .refreshSession(),
-                                    retry: () => ref.invalidate(
-                                      riderPresenceStreamProvider(
-                                        order.riderId!,
+                            title: Text(_statusLabel(order.deliveryStatus)),
+                            subtitle: riderState?.hasError == true
+                                ? AppErrorNotice(
+                                    compact: true,
+                                    error: riderState!.error!,
+                                    onAction: () => recoverAppFailure(
+                                      riderState.error!,
+                                      refreshSession: () => ref
+                                          .read(authProvider.notifier)
+                                          .refreshSession(),
+                                      retry: () => ref.invalidate(
+                                        riderPresenceStreamProvider(
+                                          order.riderId!,
+                                        ),
                                       ),
                                     ),
+                                  )
+                                : Text(
+                                    !hasRiderLocation
+                                        ? 'Waiting for rider live location...'
+                                        : 'Rider: ${rider!.displayName}',
                                   ),
-                                )
-                              : Text(
-                                  !hasRiderLocation
-                                      ? 'Waiting for rider live location...'
-                                      : 'Rider: ${rider!.displayName}',
-                                ),
-                          trailing: order.riderId == null
-                              ? null
-                              : IconButton(
-                                  tooltip: 'Open order chat',
-                                  onPressed: () => Navigator.of(context).push(
-                                    MaterialPageRoute<void>(
-                                      builder: (_) =>
-                                          OrderChatScreen(order: order),
+                            trailing: order.riderId == null
+                                ? null
+                                : IconButton(
+                                    tooltip: 'Open order chat',
+                                    onPressed: () => Navigator.of(context).push(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) =>
+                                            OrderChatScreen(order: order),
+                                      ),
                                     ),
+                                    icon: const Icon(Icons.chat_bubble_outline),
                                   ),
-                                  icon: const Icon(Icons.chat_bubble_outline),
-                                ),
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 16),
-                      _OrderItemsCard(orderId: order.id),
-                      if (isCustomer) ...[
                         const SizedBox(height: 16),
-                        _CustomerProofActions(order: order),
+                        _OrderItemsCard(orderId: order.id),
+                        if (isCustomer) ...[
+                          const SizedBox(height: 16),
+                          _CustomerProofActions(order: order),
+                        ],
+                        if (isAssignedRider) ...[
+                          const SizedBox(height: 16),
+                          _RiderAction(order: order),
+                        ],
                       ],
-                      if (isAssignedRider) ...[
-                        const SizedBox(height: 16),
-                        _RiderAction(order: order),
-                      ],
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -1035,6 +1038,20 @@ class _TrackingMapState extends ConsumerState<_TrackingMap>
           zIndex: 3,
         ),
     };
+    final routeSummary = _routeSummary(displayedRoute);
+    final topBanner = destination == null
+        ? 'Add a map pin at checkout to show your destination.'
+        : _isRouting
+        ? 'Finding road route...'
+        : waitingLocationMessage != null && displayedRoute?.isFallback != true
+        ? waitingLocationMessage
+        : null;
+    final overlayShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(14),
+      side: BorderSide(color: colorScheme.outline),
+    );
+    final overlaySurface = colorScheme.surface.withValues(alpha: 0.96);
+
     return Stack(
       children: [
         PickAppGoogleMap(
@@ -1046,139 +1063,145 @@ class _TrackingMapState extends ConsumerState<_TrackingMap>
           onCameraMoveStarted: _handleMapMoveStarted,
           onCameraIdle: _handleMapIdle,
         ),
-        if (destination == null)
+        if (topBanner != null ||
+            (routeSummary != null && displayedRoute?.isFallback != true))
           Positioned(
+            top: 12,
             left: 12,
             right: 12,
-            top: 12,
-            child: Card(
-              child: Padding(
-                padding: const EdgeInsets.all(10),
-                child: Text(
-                  'Add a map pin at checkout to show your destination.',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
-            ),
-          ),
-        if (destination != null && _isRouting)
-          Positioned(
-            top: 12,
-            left: 12,
-            child: Card(
-              color: colorScheme.surfaceContainerHigh,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Finding road route...',
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: colorScheme.onSurface,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (topBanner != null)
+                  Flexible(
+                    child: Card(
+                      elevation: 3,
+                      color: overlaySurface,
+                      shape: overlayShape,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (_isRouting && destination != null) ...[
+                              const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                            ],
+                            Flexible(
+                              child: Text(
+                                topBanner,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(
+                                      color: colorScheme.onSurface,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        if (waitingLocationMessage != null &&
-            !_isRouting &&
-            displayedRoute?.isFallback != true)
-          Positioned(
-            top: 12,
-            left: 12,
-            child: Card(
-              color: colorScheme.surfaceContainerHigh,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                child: Text(
-                  waitingLocationMessage,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: colorScheme.onSurface,
+                  )
+                else
+                  const Spacer(),
+                if (routeSummary != null && displayedRoute?.isFallback != true)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 8),
+                    child: Card(
+                      elevation: 3,
+                      color: overlaySurface,
+                      shape: overlayShape,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        child: Text(
+                          routeSummary,
+                          style: Theme.of(context).textTheme.labelMedium
+                              ?.copyWith(
+                                color: colorScheme.onSurface,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-              ),
-            ),
-          ),
-        if (displayedRoute?.isFallback == true)
-          Positioned(
-            left: 12,
-            right: 12,
-            bottom: 12,
-            child: Card(
-              color: colorScheme.surfaceContainerHigh,
-              child: ListTile(
-                dense: true,
-                leading: Icon(Icons.alt_route, color: colorScheme.primary),
-                title: Text(
-                  'Showing a direct route',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: colorScheme.onSurface,
-                  ),
-                ),
-                subtitle: Text(
-                  displayedRoute!.errorMessage ??
-                      'Road routing is unavailable.',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                trailing: IconButton(
-                  tooltip: 'Retry road routing',
-                  onPressed: _isRouting ? null : _retryRoute,
-                  icon: Icon(Icons.refresh, color: colorScheme.primary),
-                ),
-              ),
-            ),
-          )
-        else if (_routeSummary(displayedRoute) case final summary?)
-          Positioned(
-            top: 12,
-            right: 12,
-            child: Card(
-              color: colorScheme.surfaceContainerHigh,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                child: Text(
-                  summary,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurface,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ),
+              ],
             ),
           ),
         Positioned(
+          left: 12,
           right: 12,
           bottom: 12,
-          child: FloatingActionButton.small(
-            heroTag: 'tracking-recenter-${widget.order.id}',
-            tooltip: 'Recenter on Rider',
-            backgroundColor: AppColors.darkPine,
-            foregroundColor: AppColors.sageMint,
-            onPressed: () {
-              _followRider = true;
-              _fitRouteInView();
-            },
-            child: const Icon(Icons.my_location),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              if (displayedRoute?.isFallback == true)
+                Expanded(
+                  child: Card(
+                    elevation: 3,
+                    color: overlaySurface,
+                    shape: overlayShape,
+                    child: ListTile(
+                      dense: true,
+                      leading: Icon(
+                        Icons.alt_route,
+                        color: colorScheme.primary,
+                      ),
+                      title: Text(
+                        'Showing a direct route',
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: colorScheme.onSurface,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      subtitle: Text(
+                        displayedRoute!.errorMessage ??
+                            'Road routing is unavailable.',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      trailing: IconButton(
+                        tooltip: 'Retry road routing',
+                        onPressed: _isRouting ? null : _retryRoute,
+                        icon: Icon(Icons.refresh, color: colorScheme.primary),
+                      ),
+                    ),
+                  ),
+                )
+              else
+                const Spacer(),
+              const SizedBox(width: 10),
+              FloatingActionButton.small(
+                heroTag: 'tracking-recenter-${widget.order.id}',
+                tooltip: 'Recenter on Rider',
+                elevation: 3,
+                backgroundColor: colorScheme.primary,
+                foregroundColor: colorScheme.onPrimary,
+                onPressed: () {
+                  _followRider = true;
+                  _fitRouteInView();
+                },
+                child: const Icon(Icons.my_location),
+              ),
+            ],
           ),
         ),
       ],
@@ -1218,31 +1241,39 @@ class _DeliveryProgress extends StatelessWidget {
                   if (step > 0)
                     Expanded(
                       child: Container(
-                        height: 1,
-                        color: theme.colorScheme.outline,
-                      ),
-                    ),
-                  Container(
-                    width: 22,
-                    height: 22,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: step == index
-                          ? theme.colorScheme.primary
-                          : Colors.transparent,
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: step == index
+                        height: step <= index ? 2 : 1,
+                        color: step <= index
                             ? theme.colorScheme.primary
                             : theme.colorScheme.outline,
                       ),
                     ),
-                    child: step == index
+                  Container(
+                    width: 24,
+                    height: 24,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: step <= index
+                          ? theme.colorScheme.primary
+                          : Colors.transparent,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: step <= index
+                            ? theme.colorScheme.primary
+                            : theme.colorScheme.outline,
+                      ),
+                    ),
+                    child: step < index
+                        ? Icon(
+                            Icons.check,
+                            size: 14,
+                            color: theme.colorScheme.onPrimary,
+                          )
+                        : step == index
                         ? Text(
                             '${step + 1}',
                             style: theme.textTheme.labelSmall?.copyWith(
                               color: theme.colorScheme.onPrimary,
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w700,
                             ),
                           )
                         : null,

@@ -316,51 +316,79 @@ class _MapLocationPickerScreenState
                   ),
                 ),
                 Positioned(
-                  top: 14,
-                  child: Card(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 8,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (_isMoving ||
-                              _isResolving ||
-                              _isFetchingLocation) ...[
-                            const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
-                            const SizedBox(width: 8),
-                          ],
-                          Text(
-                            _isFetchingLocation
-                                ? 'Finding your location...'
-                                : !_initialLocationConfirmed
-                                ? 'Drag map to choose a location'
-                                : _isMoving
-                                ? 'Swipe to move map'
-                                : 'Pin location',
+                  top: 12,
+                  left: 16,
+                  right: 16,
+                  child: SafeArea(
+                    bottom: false,
+                    child: Center(
+                      child: Card(
+                        elevation: 3,
+                        color: theme.colorScheme.surface.withValues(
+                          alpha: 0.96,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(24),
+                          side: BorderSide(color: theme.colorScheme.outline),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
                           ),
-                        ],
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (_isMoving ||
+                                  _isResolving ||
+                                  _isFetchingLocation) ...[
+                                const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                              ],
+                              Flexible(
+                                child: Text(
+                                  _isFetchingLocation
+                                      ? 'Finding your location...'
+                                      : !_initialLocationConfirmed
+                                      ? 'Drag map to choose a location'
+                                      : _isMoving
+                                      ? 'Swipe to move map'
+                                      : 'Pin location',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelLarge,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ),
                 Positioned(
                   right: 16,
-                  bottom: 20,
+                  bottom: 16,
                   child: FloatingActionButton.small(
                     heroTag: 'recenter-location-picker',
                     tooltip: 'Re-center on my location',
+                    elevation: 3,
+                    backgroundColor: theme.colorScheme.primary,
+                    foregroundColor: theme.colorScheme.onPrimary,
                     onPressed: _isFetchingLocation ? null : _recenter,
                     child: _isFetchingLocation
-                        ? const Padding(
-                            padding: EdgeInsets.all(14),
-                            child: CircularProgressIndicator(strokeWidth: 2),
+                        ? Padding(
+                            padding: const EdgeInsets.all(10),
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: theme.colorScheme.onPrimary,
+                            ),
                           )
                         : const Icon(Icons.my_location),
                   ),
@@ -368,120 +396,139 @@ class _MapLocationPickerScreenState
               ],
             ),
           ),
-          SafeArea(
-            top: false,
-            minimum: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Delivery address',
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  _address,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyLarge,
-                ),
-                const SizedBox(height: 8),
-                if (quote == null)
-                  const Card(
-                    child: ListTile(
-                      leading: Icon(Icons.route_outlined),
-                      title: Text('Delivery estimate pending'),
-                      subtitle: Text(
-                        'Confirm your current location or pin a place to calculate delivery.',
-                      ),
-                    ),
-                  )
-                else
-                  Card(
-                    child: ListTile(
-                      leading: Icon(
-                        quote.hasOutOfZonePickup
-                            ? Icons.add_road_outlined
-                            : Icons.route_outlined,
-                        color: quote.hasOutOfZonePickup
-                            ? theme.colorScheme.tertiary
-                            : theme.colorScheme.primary,
-                      ),
-                      title: Text(
-                        '${quote.deliveryDistanceKm.toStringAsFixed(1)} km · '
-                        'K ${quote.totalDeliveryFeeZmw.toStringAsFixed(0)} total delivery',
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                      subtitle: Text(
-                        quote.hasOutOfZonePickup
-                            ? 'Pickup ${quote.pickupDistanceFromCmaKm.toStringAsFixed(1)} km from CMA; '
-                                  '+ K ${quote.outOfZonePickupFeeZmw.toStringAsFixed(0)} pickup fee'
-                            : 'About ${quote.estimatedEtaMinutes} min',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ),
-                  ),
-                if (quote?.usesFallbackPickup == true)
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surface,
+              border: Border(
+                top: BorderSide(color: theme.colorScheme.outlineVariant),
+              ),
+            ),
+            child: SafeArea(
+              top: false,
+              minimum: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
                   Text(
-                    'Some vendors use the Lusaka CMA fallback pickup point.',
-                    style: theme.textTheme.bodySmall?.copyWith(
+                    'Delivery address',
+                    style: theme.textTheme.labelLarge?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
-                if (_lookupError != null) ...[
                   const SizedBox(height: 4),
                   Text(
-                    _lookupError!,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.error,
-                    ),
+                    _address,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyLarge,
                   ),
-                  TextButton(
-                    onPressed: _isResolving || _isFetchingLocation
-                        ? null
-                        : _retryCurrentLocation
-                        ? _recenter
-                        : () => _resolveAddress(_center),
-                    child: Text(
-                      _retryCurrentLocation
-                          ? 'Retry current location'
-                          : 'Retry address lookup',
-                    ),
-                  ),
-                  if (_locationFailureCode == 'location_service_disabled' ||
-                      _locationFailureCode == 'location_permission_blocked')
-                    TextButton(
-                      onPressed: _openLocationSettings,
-                      child: Text(
-                        _locationFailureCode == 'location_service_disabled'
-                            ? 'Open location settings'
-                            : 'Open app settings',
+                  const SizedBox(height: 8),
+                  if (quote == null)
+                    const Card(
+                      child: ListTile(
+                        leading: Icon(Icons.route_outlined),
+                        title: Text('Delivery estimate pending'),
+                        subtitle: Text(
+                          'Confirm your current location or pin a place to calculate delivery.',
+                        ),
                       ),
-                    ),
-                ],
-                const SizedBox(height: 14),
-                FilledButton(
-                  onPressed:
-                      _isMoving ||
-                          _isFetchingLocation ||
-                          !_initialLocationConfirmed
-                      ? null
-                      : () => Navigator.of(context).pop(
-                          DeliveryLocation(
-                            latitude: _center.latitude,
-                            longitude: _center.longitude,
-                            address: _address,
+                    )
+                  else
+                    Card(
+                      child: ListTile(
+                        leading: Icon(
+                          quote.hasOutOfZonePickup
+                              ? Icons.add_road_outlined
+                              : Icons.route_outlined,
+                          color: quote.hasOutOfZonePickup
+                              ? theme.colorScheme.tertiary
+                              : theme.colorScheme.primary,
+                        ),
+                        title: Text(
+                          '${quote.deliveryDistanceKm.toStringAsFixed(1)} km · '
+                          'K ${quote.totalDeliveryFeeZmw.toStringAsFixed(0)} total delivery',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
-                  child: const Text('Done'),
-                ),
-              ],
+                        subtitle: Text(
+                          quote.hasOutOfZonePickup
+                              ? 'Pickup ${quote.pickupDistanceFromCmaKm.toStringAsFixed(1)} km from CMA; '
+                                    '+ K ${quote.outOfZonePickupFeeZmw.toStringAsFixed(0)} pickup fee'
+                              : 'About ${quote.estimatedEtaMinutes} min',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (quote?.usesFallbackPickup == true) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      'Some vendors use the Lusaka CMA fallback pickup point.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                  if (_lookupError != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      _lookupError!,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.error,
+                      ),
+                    ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        TextButton(
+                          onPressed: _isResolving || _isFetchingLocation
+                              ? null
+                              : _retryCurrentLocation
+                              ? _recenter
+                              : () => _resolveAddress(_center),
+                          child: Text(
+                            _retryCurrentLocation
+                                ? 'Retry current location'
+                                : 'Retry address lookup',
+                          ),
+                        ),
+                        if (_locationFailureCode ==
+                                'location_service_disabled' ||
+                            _locationFailureCode ==
+                                'location_permission_blocked')
+                          TextButton(
+                            onPressed: _openLocationSettings,
+                            child: Text(
+                              _locationFailureCode ==
+                                      'location_service_disabled'
+                                  ? 'Open location settings'
+                                  : 'Open app settings',
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  FilledButton(
+                    onPressed:
+                        _isMoving ||
+                            _isFetchingLocation ||
+                            !_initialLocationConfirmed
+                        ? null
+                        : () => Navigator.of(context).pop(
+                            DeliveryLocation(
+                              latitude: _center.latitude,
+                              longitude: _center.longitude,
+                              address: _address,
+                            ),
+                          ),
+                    child: const Text('Done'),
+                  ),
+                ],
+              ),
             ),
           ),
         ],

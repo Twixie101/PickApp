@@ -263,7 +263,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Text('$cartCount items · Checkout'),
+                              Flexible(
+                                child: Text(
+                                  '$cartCount items · Checkout',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
                               Text(
                                 'K ${subtotal.toStringAsFixed(2)}',
                                 style: Theme.of(context).textTheme.titleSmall
@@ -455,9 +461,18 @@ class _ProductCard extends StatelessWidget {
                 const SizedBox(height: 7),
                 FilledButton.icon(
                   onPressed: product.stock > quantityInCart ? onAdd : null,
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(44),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 10,
+                    ),
+                  ),
                   icon: const Icon(Icons.add_shopping_cart, size: 18),
                   label: Text(
                     product.stock == 0 ? 'Out of stock' : 'Add to cart',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
                 TextButton(

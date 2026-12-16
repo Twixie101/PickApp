@@ -54,9 +54,16 @@ class _BootstrapAppState extends State<_BootstrapApp> {
     try {
       final preferences = await SharedPreferences.getInstance();
       if (!_supabaseInitialized) {
+        const supabaseUrl = AppConstants.supabaseUrl;
+        const supabasePublishableKey = AppConstants.supabasePublishableKey;
+        if (supabaseUrl.isEmpty || supabasePublishableKey.isEmpty) {
+          throw StateError(
+            'SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY must be configured.',
+          );
+        }
         await Supabase.initialize(
-          url: 'https://alfwbatboisdumplkwve.supabase.co',
-          publishableKey: 'sb_publishable_PlL4LRq-f_sjX5yFxeOxZA_cqjhB9lV',
+          url: supabaseUrl,
+          publishableKey: supabasePublishableKey,
         );
         _supabaseInitialized = true;
       }
