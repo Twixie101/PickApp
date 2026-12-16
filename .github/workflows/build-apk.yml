@@ -89,10 +89,10 @@ jobs:
         env:
           REQUIRE_ANDROID_RELEASE_SIGNING: ${{ github.event_name != 'pull_request' }}
           GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
-          PICKAPP_API_BASE_URL: ${{ vars.PICKAPP_API_BASE_URL }}
-          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
-          SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
-          GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
+          PICKAPP_API_BASE_URL: ${{ vars.PICKAPP_API_BASE_URL || 'https://api-placeholder.pickapp.local' }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL || 'https://alfwbatboisdumplkwve.supabase.co' }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_PlL4LRq-f_sjX5yFxeOxZA_cqjhB9lV' }}
+          GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID || '611223576438-bc1du6qlnojmo71m16vb6mouepl7sel5.apps.googleusercontent.com' }}
         run: |
           set -euo pipefail
           api_base_url="${PICKAPP_API_BASE_URL:-}"
