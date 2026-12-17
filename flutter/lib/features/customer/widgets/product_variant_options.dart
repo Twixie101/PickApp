@@ -19,7 +19,8 @@ class _ProductVariantOptionsSheetState
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: EdgeInsets.fromLTRB(
           20,
           12,
@@ -36,6 +37,7 @@ class _ProductVariantOptionsSheetState
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 initialValue: _selected[field.key],
+                isExpanded: true,
                 decoration: InputDecoration(labelText: field.label),
                 items: [
                   for (final option in field.options)

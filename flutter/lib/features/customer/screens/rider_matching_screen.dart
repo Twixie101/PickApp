@@ -361,9 +361,11 @@ class _RiderMatchingScreenState extends ConsumerState<RiderMatchingScreen>
 
   Future<void> _showDetails() => showModalBottomSheet<void>(
     context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
     showDragHandle: true,
     builder: (context) => SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,

@@ -131,6 +131,7 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
   }
 
   Future<void> signIn(String email, String password) async {
+    if (_isAuthOperationInProgress) return;
     _isAuthOperationInProgress = true;
     state = const AsyncLoading();
     try {
@@ -170,6 +171,7 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
       return;
     }
 
+    if (_isAuthOperationInProgress) return;
     _isAuthOperationInProgress = true;
     state = const AsyncLoading();
     try {
@@ -216,6 +218,7 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
   /// returns `false` if they already have a profile (signed straight in) or
   /// canceled/failed.
   Future<bool> signInWithGoogle() async {
+    if (_isAuthOperationInProgress) return false;
     _isAuthOperationInProgress = true;
     state = const AsyncLoading();
     var currentStage = 'start';
@@ -357,6 +360,7 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
   }
 
   Future<bool> signInWithApple() async {
+    if (_isAuthOperationInProgress) return false;
     _isAuthOperationInProgress = true;
     state = const AsyncLoading();
     var currentStage = 'start';
@@ -452,6 +456,7 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
       return;
     }
 
+    if (_isAuthOperationInProgress) return;
     _isAuthOperationInProgress = true;
     state = const AsyncLoading();
     try {

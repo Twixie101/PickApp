@@ -566,6 +566,7 @@ class _PaymentDeliveryScreenState extends ConsumerState<PaymentDeliveryScreen> {
       body: cart.isEmpty
           ? const Center(child: Text('Your selection is empty.'))
           : ListView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 112),
               children: [
                 const CheckoutProgress(currentStep: 2),

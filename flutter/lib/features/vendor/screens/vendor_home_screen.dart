@@ -778,24 +778,26 @@ class _AddProductSheetState extends State<_AddProductSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        20,
-        20,
-        MediaQuery.viewInsetsOf(context).bottom + 20,
-      ),
-      child: Form(
-        key: _formKey,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Add inventory item',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          20,
+          20,
+          MediaQuery.viewInsetsOf(context).bottom + 20,
+        ),
+        child: Form(
+          key: _formKey,
+          child: SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Add inventory item',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
               const SizedBox(height: 16),
               _field(
                 controller: _nameController,
@@ -869,6 +871,7 @@ class _AddProductSheetState extends State<_AddProductSheet> {
             ],
           ),
         ),
+      ),
       ),
     );
   }
@@ -1165,24 +1168,26 @@ class _EditProductSheetState extends State<_EditProductSheet> {
     final existingUrl = widget.product.imageUrl?.trim();
     final hasExistingImage = existingUrl != null && existingUrl.isNotEmpty;
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        20,
-        20,
-        MediaQuery.viewInsetsOf(context).bottom + 20,
-      ),
-      child: Form(
-        key: _formKey,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Edit inventory item',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          20,
+          20,
+          MediaQuery.viewInsetsOf(context).bottom + 20,
+        ),
+        child: Form(
+          key: _formKey,
+          child: SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Edit inventory item',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
               const SizedBox(height: 16),
               TextFormField(
                 controller: _nameController,
@@ -1258,6 +1263,7 @@ class _EditProductSheetState extends State<_EditProductSheet> {
             ],
           ),
         ),
+      ),
       ),
     );
   }
@@ -1453,90 +1459,94 @@ class _CreateShopSheetState extends State<_CreateShopSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        20,
-        20,
-        MediaQuery.viewInsetsOf(context).bottom + 20,
-      ),
-      child: Form(
-        key: _formKey,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Create shop profile',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _nameController,
-                decoration: const InputDecoration(
-                  labelText: 'Shop or stall name',
-                ),
-                validator: (value) => value == null || value.trim().isEmpty
-                    ? 'Enter a shop name'
-                    : null,
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                initialValue: _zone,
-                decoration: const InputDecoration(labelText: 'Market zone'),
-                items: _zones
-                    .map(
-                      (zone) =>
-                          DropdownMenuItem(value: zone, child: Text(zone)),
-                    )
-                    .toList(),
-                onChanged: _isSaving
-                    ? null
-                    : (zone) {
-                        if (zone != null) setState(() => _zone = zone);
-                      },
-                validator: (value) =>
-                    value == null ? 'Select a market zone' : null,
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _addressController,
-                decoration: const InputDecoration(
-                  labelText: 'Location / address',
-                ),
-                validator: (value) => value == null || value.trim().isEmpty
-                    ? 'Enter an address or stall landmark'
-                    : null,
-              ),
-              const SizedBox(height: 12),
-              SwitchListTile.adaptive(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Open for orders immediately'),
-                value: _isActive,
-                onChanged: _isSaving
-                    ? null
-                    : (value) => setState(() => _isActive = value),
-              ),
-              if (_errorMessage != null) ...[
-                const SizedBox(height: 8),
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          20,
+          20,
+          MediaQuery.viewInsetsOf(context).bottom + 20,
+        ),
+        child: Form(
+          key: _formKey,
+          child: SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
                 Text(
-                  _errorMessage!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                  'Create shop profile',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _nameController,
+                  decoration: const InputDecoration(
+                    labelText: 'Shop or stall name',
+                  ),
+                  validator: (value) => value == null || value.trim().isEmpty
+                      ? 'Enter a shop name'
+                      : null,
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: _zone,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Market zone'),
+                  items: _zones
+                      .map(
+                        (zone) =>
+                            DropdownMenuItem(value: zone, child: Text(zone)),
+                      )
+                      .toList(),
+                  onChanged: _isSaving
+                      ? null
+                      : (zone) {
+                          if (zone != null) setState(() => _zone = zone);
+                        },
+                  validator: (value) =>
+                      value == null ? 'Select a market zone' : null,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _addressController,
+                  decoration: const InputDecoration(
+                    labelText: 'Location / address',
+                  ),
+                  validator: (value) => value == null || value.trim().isEmpty
+                      ? 'Enter an address or stall landmark'
+                      : null,
+                ),
+                const SizedBox(height: 12),
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Open for orders immediately'),
+                  value: _isActive,
+                  onChanged: _isSaving
+                      ? null
+                      : (value) => setState(() => _isActive = value),
+                ),
+                if (_errorMessage != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    _errorMessage!,
+                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: _isSaving ? null : _save,
+                  child: _isSaving
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('Create shop'),
                 ),
               ],
-              const SizedBox(height: 16),
-              FilledButton(
-                onPressed: _isSaving ? null : _save,
-                child: _isSaving
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Text('Create shop'),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -1658,22 +1668,24 @@ class _EditStorefrontSheetState extends State<_EditStorefrontSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        20,
-        20,
-        MediaQuery.viewInsetsOf(context).bottom + 20,
-      ),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Edit storefront',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          20,
+          20,
+          MediaQuery.viewInsetsOf(context).bottom + 20,
+        ),
+        child: SingleChildScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Edit storefront',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
             const SizedBox(height: 14),
             _imagePickerCard(
               title: 'Store logo',
@@ -1724,6 +1736,7 @@ class _EditStorefrontSheetState extends State<_EditStorefrontSheet> {
             ),
           ],
         ),
+      ),
       ),
     );
   }
@@ -1945,6 +1958,7 @@ class _VariantSchemaEditor extends StatelessWidget {
                       ],
                     ),
                   ),
+                  const SizedBox(width: 8),
                   TextButton.icon(
                     onPressed: () => controller.addRow(),
                     icon: const Icon(Icons.add, size: 18),

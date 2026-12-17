@@ -152,6 +152,8 @@ class _OrderChatScreenState extends ConsumerState<OrderChatScreen> {
                       child: Text('Messages and delivery photos appear here.'),
                     )
                   : ListView.builder(
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
                       padding: const EdgeInsets.all(16),
                       itemCount: items.length,
                       itemBuilder: (context, index) => _MessageBubble(
