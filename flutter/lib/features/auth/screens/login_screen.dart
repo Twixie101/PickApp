@@ -774,7 +774,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 OutlinedButton(
                                   style: OutlinedButton.styleFrom(
                                     minimumSize: const Size.fromHeight(48),
-                                    shape: const StadiumBorder(),
+                                    backgroundColor: colorScheme.surface,
+                                    foregroundColor: colorScheme.onSurface,
+                                    side: BorderSide(
+                                      color: colorScheme.outline,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
                                   ),
                                   onPressed: isBusy
                                       ? null
@@ -784,8 +791,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                           _activeSocialProvider == 'Google'
                                       ? const Row(
                                           mainAxisAlignment:
-                                              MainAxisAlignment.center,
-                                          mainAxisSize: MainAxisSize.min,
+                                              MainAxisAlignment.start,
+                                          mainAxisSize: MainAxisSize.max,
                                           children: [
                                             SizedBox(
                                               width: 18,
@@ -794,7 +801,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                                 strokeWidth: 2,
                                               ),
                                             ),
-                                            SizedBox(width: 10),
+                                            SizedBox(width: 12),
                                             Flexible(
                                               child: Text(
                                                 'Signing in with Google...',
@@ -806,11 +813,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                         )
                                       : const Row(
                                           mainAxisAlignment:
-                                              MainAxisAlignment.center,
-                                          mainAxisSize: MainAxisSize.min,
+                                              MainAxisAlignment.start,
+                                          mainAxisSize: MainAxisSize.max,
                                           children: [
                                             _GoogleGlyphMark(size: 18),
-                                            SizedBox(width: 10),
+                                            SizedBox(width: 12),
                                             Flexible(
                                               child: Text(
                                                 'Continue with Google',

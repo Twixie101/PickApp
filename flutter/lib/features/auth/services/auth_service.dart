@@ -3,6 +3,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:pickapp/shared/models/user_model.dart';
 
 class AuthService {
+  static const String googleWebClientId = 'YOUR_GOOGLE_CLIENT_ID';
+
   SupabaseClient get _client => Supabase.instance.client;
 
   Future<bool> hasExistingProfile() async {
@@ -30,6 +32,17 @@ class AuthService {
     if (!launched) {
       throw StateError('Could not launch browser for Google OAuth sign-in.');
     }
+  }
+
+  Future<void> signInWithGoogleIdToken({
+    required String idToken,
+    String? accessToken,
+  }) async {
+    await _client.auth.signInWithIdToken(
+      provider: OAuthProvider.google,
+      idToken: idToken,
+      accessToken: accessToken,
+    );
   }
 
   Future<UserProfile?> completeSocialProfile({

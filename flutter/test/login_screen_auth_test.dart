@@ -76,6 +76,15 @@ void main() {
           return null;
         });
 
+    const systemChannel = BasicMessageChannel<dynamic>(
+      'flutter/system',
+      JSONMessageCodec(),
+    );
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMessageHandler(systemChannel.name, (dynamic message) async {
+          return null;
+        });
+
     SharedPreferences.setMockInitialValues({});
     await Supabase.initialize(
       url: 'https://example.supabase.co',
@@ -91,6 +100,10 @@ void main() {
         message:
             'Google Sign-In OAuth configuration mismatch (check Android package name, SHA-1 fingerprint, and Web Client ID).',
       );
+
+      addTearDown(() async {
+        await tester.pump();
+      });
 
       await tester.pumpWidget(
         ProviderScope(
@@ -118,7 +131,8 @@ void main() {
         ),
       );
 
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
       expect(find.byType(LoginScreen), findsOneWidget);
 
       await tester.tap(find.text('Continue with Google'));
