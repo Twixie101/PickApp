@@ -92,11 +92,11 @@ jobs:
           PICKAPP_API_BASE_URL: ${{ vars.PICKAPP_API_BASE_URL || 'https://api-placeholder.pickapp.local' }}
           SUPABASE_URL: ${{ vars.SUPABASE_URL || 'https://alfwbatboisdumplkwve.supabase.co' }}
           SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_PlL4LRq-f_sjX5yFxeOxZA_cqjhB9lV' }}
-          GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID || '611223576438-bc1du6qlnojmo71m16vb6mouepl7sel5.apps.googleusercontent.com' }}
+          GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID || '35537532087-ftrnutcakojhpddhkim921690uf96e8o.apps.googleusercontent.com' }}
         run: |
           set -euo pipefail
           api_base_url="${PICKAPP_API_BASE_URL:-}"
-          if [[ -z "$PICKAPP_API_BASE_URL" ]]; then
+          if [[ -z "$api_base_url" ]]; then
             echo "::error::PICKAPP_API_BASE_URL is not configured."
             exit 1
           fi
@@ -114,12 +114,17 @@ jobs:
           if [[ -f android/app/google-services.json ]]; then
             fcm_enabled="true"
           fi
-          flutter build apk --release \
-            --dart-define=FCM_ENABLED="$fcm_enabled" \
-            --dart-define=PICKAPP_API_BASE_URL="$api_base_url" \
-            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
-            --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY" \
+          define_args=(
+            --dart-define=FCM_ENABLED="$fcm_enabled"
+            --dart-define=PICKAPP_API_BASE_URL="$api_base_url"
+            --dart-define=SUPABASE_URL="$SUPABASE_URL"
+            --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
             --dart-define=GOOGLE_WEB_CLIENT_ID="$GOOGLE_WEB_CLIENT_ID"
+          )
+          if [[ -n "${GOOGLE_MAPS_API_KEY:-}" ]]; then
+            define_args+=(--dart-define=GOOGLE_MAPS_API_KEY="$GOOGLE_MAPS_API_KEY")
+          fi
+          flutter build apk --release "${define_args[@]}"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

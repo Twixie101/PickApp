@@ -179,7 +179,12 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
       final response = await _client.auth.signUp(
         email: email,
         password: password,
-        data: {'age_confirmed_at': ageConfirmedAt.toIso8601String()},
+        data: {
+          'full_name': fullName,
+          'phone': phone,
+          'role': role.name,
+          'age_confirmed_at': ageConfirmedAt.toIso8601String(),
+        },
       );
 
       final createdUser = response.user;
@@ -239,14 +244,9 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
       if (useBrowserOAuth) {
         currentStage = 'browser_oauth';
         await _authService.signInWithGoogleOAuthBrowser();
-        final existingProfile = await _authService.getCurrentUserProfile();
-        final needsOnboarding = _needsSocialOnboarding(existingProfile);
-        if (!needsOnboarding) {
-          state = AsyncData(existingProfile);
-          return false;
-        }
+        // Wait for onAuthStateChange callback after redirect completes.
         state = const AsyncData(null);
-        return _client.auth.currentUser != null;
+        return false;
       }
 
       const webClientId = String.fromEnvironment('GOOGLE_WEB_CLIENT_ID');
@@ -349,6 +349,14 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
       );
       if (error is GoogleSignInException &&
           error.code == GoogleSignInExceptionCode.canceled) {
+        logAuthDiagnostic(
+          operation: 'auth.sign_in_google',
+          stage: 'canceled_details',
+          context: {
+            'description': error.description,
+            'details': error.details?.toString(),
+          },
+        );
         state = const AsyncData(null);
         return false;
       }
