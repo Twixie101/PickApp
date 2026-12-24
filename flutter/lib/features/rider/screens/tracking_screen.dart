@@ -1441,6 +1441,56 @@ class _RiderActionState extends ConsumerState<_RiderAction> {
                   title: 'Waiting for delivery confirmation',
                   message: 'The customer will confirm the drop-off photo.',
                 ),
+              if (order.orderType == OrderType.externalMerchant) ...[
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: _isUpdating
+                      ? null
+                      : () => ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Geo-tagged receipt upload stub: wire to receipt_photo_url.',
+                            ),
+                          ),
+                        ),
+                  icon: const Icon(Icons.receipt_long_outlined),
+                  label: Text(
+                    order.receiptPhotoUrl?.isNotEmpty == true
+                        ? 'Receipt uploaded'
+                        : 'Upload receipt photo',
+                  ),
+                ),
+              ],
+              if (order.orderType == OrderType.peerToPeer) ...[
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: _isUpdating
+                      ? null
+                      : () => ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              '4-digit handoff OTP verification stub.',
+                            ),
+                          ),
+                        ),
+                  icon: const Icon(Icons.pin_outlined),
+                  label: const Text('Verify 4-digit handoff OTP'),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: _isUpdating
+                      ? null
+                      : () => ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'No-show wait / return path stub.',
+                            ),
+                          ),
+                        ),
+                  icon: const Icon(Icons.assignment_return_outlined),
+                  label: const Text('Recipient no-show / return'),
+                ),
+              ],
               const SizedBox(height: 8),
               OutlinedButton.icon(
                 onPressed: _isUpdating ? null : _callCustomer,

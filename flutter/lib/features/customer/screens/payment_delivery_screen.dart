@@ -54,9 +54,16 @@ class _PaymentDeliveryScreenState extends ConsumerState<PaymentDeliveryScreen> {
   );
 
   final _addressController = TextEditingController();
+  final _shopNameController = TextEditingController();
+  final _pickupInstructionsController = TextEditingController();
+  final _dropoffInstructionsController = TextEditingController();
+  final _externalItemsController = TextEditingController();
+  final _declaredValueController = TextEditingController();
+  final _recipientPhoneController = TextEditingController();
   Timer? _suggestionDebounce;
   Timer? _draftSaveTimer;
   late final DeliveryDraftStore _draftStore;
+  OrderType _orderType = OrderType.catalog;
   DeliveryLocation? _location;
   List<LocationSuggestion> _suggestions = const [];
   List<VendorPickupLocation> _vendorPickupLocations = const [];
@@ -167,6 +174,12 @@ class _PaymentDeliveryScreenState extends ConsumerState<PaymentDeliveryScreen> {
     _draftSaveTimer?.cancel();
     unawaited(_saveDeliveryDraft());
     _addressController.dispose();
+    _shopNameController.dispose();
+    _pickupInstructionsController.dispose();
+    _dropoffInstructionsController.dispose();
+    _externalItemsController.dispose();
+    _declaredValueController.dispose();
+    _recipientPhoneController.dispose();
     super.dispose();
   }
 
@@ -595,6 +608,147 @@ class _PaymentDeliveryScreenState extends ConsumerState<PaymentDeliveryScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    ChoiceChip(
+                      label: const Text('Catalog'),
+                      selected: _orderType == OrderType.catalog,
+                      onSelected: _submitting
+                          ? null
+                          : (_) =>
+                                setState(() => _orderType = OrderType.catalog),
+                    ),
+                    ChoiceChip(
+                      label: const Text('Unlisted store'),
+                      selected: _orderType == OrderType.externalMerchant,
+                      onSelected: _submitting
+                          ? null
+                          : (_) => setState(
+                              () => _orderType = OrderType.externalMerchant,
+                            ),
+                    ),
+                    ChoiceChip(
+                      label: const Text('Home-to-home'),
+                      selected: _orderType == OrderType.peerToPeer,
+                      onSelected: _submitting
+                          ? null
+                          : (_) => setState(
+                              () => _orderType = OrderType.peerToPeer,
+                            ),
+                    ),
+                  ],
+                ),
+                if (_orderType == OrderType.externalMerchant) ...[
+                  const SizedBox(height: 12),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            'Unlisted store pickup (preview)',
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _shopNameController,
+                            decoration: const InputDecoration(
+                              labelText: 'Shop name',
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _pickupInstructionsController,
+                            decoration: const InputDecoration(
+                              labelText: 'Store landmark / directions',
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _externalItemsController,
+                            maxLines: 3,
+                            decoration: const InputDecoration(
+                              labelText: 'Items to buy (free text)',
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _declaredValueController,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            decoration: const InputDecoration(
+                              labelText: 'Estimated budget ceiling (ZMW)',
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Store pin (pickup_geom) and geo-tagged receipt upload are required before final escrow reconciliation.',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+                if (_orderType == OrderType.peerToPeer) ...[
+                  const SizedBox(height: 12),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            'Home-to-home delivery (preview)',
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _pickupInstructionsController,
+                            decoration: const InputDecoration(
+                              labelText: 'Pickup compound / plot & directions',
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _dropoffInstructionsController,
+                            decoration: const InputDecoration(
+                              labelText: 'Dropoff instructions',
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _recipientPhoneController,
+                            keyboardType: TextInputType.phone,
+                            decoration: const InputDecoration(
+                              labelText: 'Recipient phone number',
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _declaredValueController,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            decoration: const InputDecoration(
+                              labelText: 'Declared value (ZMW)',
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Requires geo-tagged pickup photo plus dropoff photo or 4-digit handoff OTP. No-show wait/return applies if recipient is unreachable.',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(14),
@@ -909,11 +1063,18 @@ class _PaymentDeliveryScreenState extends ConsumerState<PaymentDeliveryScreen> {
               child: SafeArea(
                 minimum: const EdgeInsets.fromLTRB(16, 12, 16, 12),
                 child: FilledButton(
-                  onPressed:
-                      _submitting ||
-                          _loadingLocation ||
-                          _loadingPickupLocations ||
-                          quote == null
+                  onPressed: _orderType != OrderType.catalog
+                      ? () => ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              '${_orderType == OrderType.externalMerchant ? 'Unlisted store' : 'Home-to-home'} checkout submission is not yet wired to the backend.',
+                            ),
+                          ),
+                        )
+                      : _submitting ||
+                            _loadingLocation ||
+                            _loadingPickupLocations ||
+                            quote == null
                       ? null
                       : () => _continueToMatching(cart),
                   child: _submitting

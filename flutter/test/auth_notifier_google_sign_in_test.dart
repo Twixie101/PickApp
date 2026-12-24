@@ -16,6 +16,8 @@ class _TestableAuthNotifier extends AuthNotifier {
     required this.clientId,
     this.onInitialize,
     this.onAuthenticate,
+    this.onSignOutGoogle,
+    this.onSupabaseSignIn,
     this.profile,
   });
 
@@ -23,12 +25,16 @@ class _TestableAuthNotifier extends AuthNotifier {
   final Future<void> Function(String serverClientId, String nonce)?
   onInitialize;
   final Future<String?> Function()? onAuthenticate;
+  final Future<void> Function()? onSignOutGoogle;
+  final Future<void> Function(String idToken, String nonce)? onSupabaseSignIn;
   final UserProfile? profile;
 
   int initializeCalls = 0;
+  int signOutGoogleCalls = 0;
   String? lastInitializedClientId;
   String? lastInitializedHashedNonce;
   final supabaseNonces = <String>[];
+  final callOrder = <String>[];
 
   @override
   String get googleWebClientId => clientId;
@@ -39,6 +45,7 @@ class _TestableAuthNotifier extends AuthNotifier {
     required String nonce,
   }) async {
     initializeCalls++;
+    callOrder.add('initialize');
     lastInitializedClientId = serverClientId;
     lastInitializedHashedNonce = nonce;
     if (onInitialize != null) {
@@ -48,6 +55,7 @@ class _TestableAuthNotifier extends AuthNotifier {
 
   @override
   Future<String?> authenticateGoogleIdToken() async {
+    callOrder.add('authenticate');
     if (onAuthenticate != null) {
       return onAuthenticate!();
     }
@@ -55,11 +63,24 @@ class _TestableAuthNotifier extends AuthNotifier {
   }
 
   @override
+  Future<void> signOutGoogle() async {
+    signOutGoogleCalls++;
+    callOrder.add('signOutGoogle');
+    if (onSignOutGoogle != null) {
+      await onSignOutGoogle!();
+    }
+  }
+
+  @override
   Future<void> signInWithGoogleIdTokenToSupabase({
     required String idToken,
     required String nonce,
   }) async {
+    callOrder.add('supabaseSignIn');
     supabaseNonces.add(nonce);
+    if (onSupabaseSignIn != null) {
+      await onSupabaseSignIn!(idToken, nonce);
+    }
   }
 
   @override
@@ -216,6 +237,8 @@ void main() {
         final result = await notifier.signInWithGoogle();
 
         expect(result, isFalse);
+        expect(notifier.signOutGoogleCalls, 1);
+        expect(notifier.callOrder, ['initialize', 'authenticate', 'signOutGoogle']);
         final state = container.read(authProvider);
         expect(state.hasError, isTrue);
         final failure = AppFailure.from(state.error!);
@@ -267,6 +290,7 @@ void main() {
         final result = await notifier.signInWithGoogle();
 
         expect(result, isFalse);
+        expect(notifier.signOutGoogleCalls, 0);
         final state = container.read(authProvider);
         expect(state.hasError, isFalse);
         expect(state.valueOrNull, isNull);
@@ -279,6 +303,86 @@ void main() {
       }
     },
   );
+
+  test('retries stale Google signOut before next authenticate after cleanup failure', () async {
+    var failSignOutOnce = true;
+    var failAuthOnce = true;
+    late _TestableAuthNotifier notifier;
+    final container = ProviderContainer(
+      overrides: [
+        authProvider.overrideWith((ref) {
+          notifier = _TestableAuthNotifier(
+            ref,
+            clientId: testWebClientId,
+            onAuthenticate: () async {
+              if (failAuthOnce) {
+                failAuthOnce = false;
+                throw const GoogleSignInException(
+                  code: GoogleSignInExceptionCode.canceled,
+                  description: '[16] Account reauth failed.',
+                );
+              }
+              return 'fake-google-id-token';
+            },
+            onSignOutGoogle: () async {
+              if (failSignOutOnce) {
+                failSignOutOnce = false;
+                throw StateError('Transient clear error');
+              }
+            },
+          );
+          return notifier;
+        }),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    container.read(authProvider);
+    await notifier.signInWithGoogle();
+    expect(container.read(authProvider).hasError, isTrue);
+
+    await notifier.signInWithGoogle();
+    expect(container.read(authProvider).hasError, isFalse);
+    expect(notifier.signOutGoogleCalls, 2);
+    expect(notifier.callOrder, [
+      'initialize',
+      'authenticate',
+      'signOutGoogle',
+      'signOutGoogle',
+      'authenticate',
+      'supabaseSignIn',
+    ]);
+  });
+
+  test('clears stale Google state when Supabase signInWithIdToken fails', () async {
+    late _TestableAuthNotifier notifier;
+    final container = ProviderContainer(
+      overrides: [
+        authProvider.overrideWith((ref) {
+          notifier = _TestableAuthNotifier(
+            ref,
+            clientId: testWebClientId,
+            onSupabaseSignIn: (_, _) async =>
+                throw const AuthException('Passed nonce mismatch'),
+          );
+          return notifier;
+        }),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    container.read(authProvider);
+    await notifier.signInWithGoogle();
+
+    expect(container.read(authProvider).hasError, isTrue);
+    expect(notifier.signOutGoogleCalls, 1);
+    expect(notifier.callOrder, [
+      'initialize',
+      'authenticate',
+      'supabaseSignIn',
+      'signOutGoogle',
+    ]);
+  });
 
   test('fails with social_sign_in_not_configured when client ID is empty', () async {
     late _TestableAuthNotifier notifier;

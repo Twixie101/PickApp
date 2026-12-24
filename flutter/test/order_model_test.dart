@@ -188,6 +188,53 @@ void main() {
     expect(payout.settledAt, DateTime.parse('2026-12-03T19:18:28Z'));
   });
 
+  test(
+    'Order parses order_type, new mode fields, and extended OrderStatus values',
+    () {
+      final externalOrder = Order.fromJson({
+        'id': 'ext-1',
+        'order_type': 'external_merchant',
+        'status': 'RECEIPT_SUBMITTED',
+        'pickup_instructions': 'Blue gate near Levy Mall',
+        'dropoff_instructions': 'Call at security desk',
+        'declared_value_zmw': '180.50',
+        'receipt_photo_url': 'orders/ext-1/receipt.jpg',
+      });
+      expect(externalOrder.orderType, OrderType.externalMerchant);
+      expect(externalOrder.status, OrderStatus.receiptSubmitted);
+      expect(externalOrder.pickupInstructions, 'Blue gate near Levy Mall');
+      expect(externalOrder.dropoffInstructions, 'Call at security desk');
+      expect(externalOrder.declaredValueZmw, 180.5);
+      expect(externalOrder.receiptPhotoUrl, 'orders/ext-1/receipt.jpg');
+      expect(externalOrder.toJson()['order_type'], 'external_merchant');
+      expect(externalOrder.toJson()['status'], 'RECEIPT_SUBMITTED');
+
+      final p2pOrder = Order.fromJson({
+        'id': 'p2p-1',
+        'order_type': 'peer_to_peer',
+        'status': 'AT_PICKUP',
+        'recipient_phone': '+260970000000',
+        'handoff_otp': '4821',
+      });
+      expect(p2pOrder.orderType, OrderType.peerToPeer);
+      expect(p2pOrder.status, OrderStatus.atPickup);
+      expect(p2pOrder.recipientPhone, '+260970000000');
+      expect(p2pOrder.handoffOtp, '4821');
+      expect(
+        Order.fromJson({'id': 's1', 'status': 'PICKED_UP'}).status,
+        OrderStatus.pickedUp,
+      );
+      expect(
+        Order.fromJson({'id': 's2', 'status': 'IN_TRANSIT'}).status,
+        OrderStatus.inTransit,
+      );
+      expect(
+        Order.fromJson({'id': 's3', 'status': 'DELIVERED'}).status,
+        OrderStatus.delivered,
+      );
+    },
+  );
+
   testWidgets('rider payout label shows gross, cut, and net clearly', (
     tester,
   ) async {

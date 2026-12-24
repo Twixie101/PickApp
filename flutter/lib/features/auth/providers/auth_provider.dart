@@ -66,12 +66,16 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
   // initialize() so retries and subsequent sign-ins stay consistent with
   // Supabase signInWithIdToken nonce verification.
   static Future<void>? _googleSignInInitFuture;
+  static bool _googleSignInInitialized = false;
+  static bool _googleSignOutPending = false;
   static String? _googleSignInRawNonce;
   static String? _googleSignInClientId;
 
   @visibleForTesting
   static void resetGoogleSignInInitializationForTest() {
     _googleSignInInitFuture = null;
+    _googleSignInInitialized = false;
+    _googleSignOutPending = false;
     _googleSignInRawNonce = null;
     _googleSignInClientId = null;
   }
@@ -98,6 +102,9 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
   }
 
   @protected
+  Future<void> signOutGoogle() => GoogleSignIn.instance.signOut();
+
+  @protected
   Future<void> signInWithGoogleIdTokenToSupabase({
     required String idToken,
     required String nonce,
@@ -114,6 +121,28 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
   @protected
   bool get hasCurrentSupabaseUser => _client.auth.currentUser != null;
 
+  Future<void> _clearGoogleSignInState({required String reason}) async {
+    if (!_googleSignInInitialized) return;
+    try {
+      await signOutGoogle();
+      _googleSignOutPending = false;
+      logAuthDiagnostic(
+        operation: 'auth.sign_in_google',
+        stage: 'cleared_stale_state',
+        context: {'provider': 'google', 'reason': reason},
+      );
+    } catch (error, stack) {
+      _googleSignOutPending = true;
+      logAppError(
+        error,
+        stack,
+        operation: 'auth.sign_in_google.clear_state',
+        context: {'provider': 'google', 'reason': reason},
+        includeCauseDetails: true,
+      );
+    }
+  }
+
   Future<({String rawNonce, bool reused})> _ensureGoogleSignInInitialized(
     String webClientId,
   ) async {
@@ -127,25 +156,36 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
               'Google Sign-In was already initialized with a different client ID. Restart PickApp and try again.',
         );
       }
-      return (rawNonce: _googleSignInRawNonce!, reused: true);
+      final rawNonce = _googleSignInRawNonce;
+      if (rawNonce == null || rawNonce.isEmpty) {
+        throw const AppFailure(
+          code: 'social_sign_in_failed',
+          message:
+              'Google Sign-In session state is incomplete. Restart PickApp and try again.',
+        );
+      }
+      return (rawNonce: rawNonce, reused: true);
     }
 
     final rawNonce = generateAuthNonce();
     final hashedNonce = sha256AuthNonce(rawNonce);
-    _googleSignInRawNonce = rawNonce;
-    _googleSignInClientId = webClientId;
-
-    final initFuture = initializeGoogleSignIn(
-      serverClientId: webClientId,
-      nonce: hashedNonce,
-    );
-    _googleSignInInitFuture = initFuture;
+    Future<void>? initFuture;
     try {
+      initFuture = initializeGoogleSignIn(
+        serverClientId: webClientId,
+        nonce: hashedNonce,
+      );
+      _googleSignInInitFuture = initFuture;
+      _googleSignInRawNonce = rawNonce;
+      _googleSignInClientId = webClientId;
       await initFuture;
+      _googleSignInInitialized = true;
       return (rawNonce: rawNonce, reused: false);
     } catch (_) {
-      if (identical(_googleSignInInitFuture, initFuture)) {
+      if (initFuture == null ||
+          identical(_googleSignInInitFuture, initFuture)) {
         _googleSignInInitFuture = null;
+        _googleSignInInitialized = false;
         _googleSignInRawNonce = null;
         _googleSignInClientId = null;
       }
@@ -374,6 +414,11 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
       final initResult = await _ensureGoogleSignInInitialized(webClientId);
       final rawNonce = initResult.rawNonce;
 
+      if (_googleSignOutPending) {
+        currentStage = 'clear_stale_google_state';
+        await _clearGoogleSignInState(reason: 'pending_retry');
+      }
+
       currentStage = 'authenticate_google';
       logAuthDiagnostic(
         operation: 'auth.sign_in_google',
@@ -441,6 +486,7 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
         },
         includeCauseDetails: true,
       );
+      final failure = AppFailure.from(error);
       if (error is GoogleSignInException) {
         final isUserCancel = isUserGoogleSignInCancel(error);
         logAuthDiagnostic(
@@ -459,8 +505,14 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
           state = const AsyncData(null);
           return false;
         }
+        if (failure.code == 'google_sign_in_reauth_failed' ||
+            error.code == GoogleSignInExceptionCode.userMismatch) {
+          await _clearGoogleSignInState(reason: failure.code);
+        }
+      } else if (currentStage == 'supabase_sign_in_with_id_token') {
+        await _clearGoogleSignInState(reason: 'supabase_id_token_failed');
       }
-      state = AsyncError(AppFailure.from(error), stack);
+      state = AsyncError(failure, stack);
       return false;
     } finally {
       _isAuthOperationInProgress = false;
@@ -590,6 +642,7 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
     _isAuthOperationInProgress = true;
     try {
       await ref.read(orderPushServiceProvider).setUser(null);
+      await _clearGoogleSignInState(reason: 'sign_out');
       await _client.auth.signOut();
       state = const AsyncData(null);
     } catch (e, stack) {

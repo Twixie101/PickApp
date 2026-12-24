@@ -1,7 +1,14 @@
+enum OrderType { catalog, externalMerchant, peerToPeer }
+
 enum OrderStatus {
   pendingPayment,
   inEscrow,
+  atPickup,
+  receiptSubmitted,
+  pickedUp,
   pickedUpVerified,
+  inTransit,
+  delivered,
   deliveredVerified,
   releasedToVendor,
   disputed,
@@ -21,10 +28,34 @@ class LocationPoint {
   final double longitude;
 }
 
+String orderTypeDbName(OrderType type) => switch (type) {
+  OrderType.catalog => 'catalog',
+  OrderType.externalMerchant => 'external_merchant',
+  OrderType.peerToPeer => 'peer_to_peer',
+};
+
+OrderType _orderTypeFromJson(dynamic value) {
+  switch (value?.toString().trim().toLowerCase()) {
+    case 'external_merchant':
+    case 'externalmerchant':
+      return OrderType.externalMerchant;
+    case 'peer_to_peer':
+    case 'peertopeer':
+      return OrderType.peerToPeer;
+    default:
+      return OrderType.catalog;
+  }
+}
+
 String _orderStatusDbName(OrderStatus status) => switch (status) {
   OrderStatus.pendingPayment => 'PENDING_PAYMENT',
   OrderStatus.inEscrow => 'IN_ESCROW',
+  OrderStatus.atPickup => 'AT_PICKUP',
+  OrderStatus.receiptSubmitted => 'RECEIPT_SUBMITTED',
+  OrderStatus.pickedUp => 'PICKED_UP',
   OrderStatus.pickedUpVerified => 'PICKED_UP_VERIFIED',
+  OrderStatus.inTransit => 'IN_TRANSIT',
+  OrderStatus.delivered => 'DELIVERED',
   OrderStatus.deliveredVerified => 'DELIVERED_VERIFIED',
   OrderStatus.releasedToVendor => 'RELEASED_TO_VENDOR',
   OrderStatus.disputed => 'DISPUTED',
@@ -51,7 +82,20 @@ T _enumFromName<T extends Enum>(Iterable<T> values, dynamic value, T fallback) {
 }
 
 OrderStatus _orderStatusFromJson(dynamic value) {
-  switch (value?.toString().trim().toLowerCase()) {
+  final raw = value?.toString().trim() ?? '';
+  switch (raw) {
+    case 'AT_PICKUP':
+      return OrderStatus.atPickup;
+    case 'RECEIPT_SUBMITTED':
+      return OrderStatus.receiptSubmitted;
+    case 'PICKED_UP':
+      return OrderStatus.pickedUp;
+    case 'IN_TRANSIT':
+      return OrderStatus.inTransit;
+    case 'DELIVERED':
+      return OrderStatus.delivered;
+  }
+  switch (raw.toLowerCase()) {
     case 'pending':
     case 'awaiting_rider':
       return OrderStatus.pendingPayment;
@@ -145,8 +189,15 @@ class Order {
   final String vendorId;
   final String? batchId;
   final String? riderId;
+  final OrderType orderType;
   final OrderStatus status;
   final DeliveryStatus deliveryStatus;
+  final String? pickupInstructions;
+  final String? dropoffInstructions;
+  final double? declaredValueZmw;
+  final String? recipientPhone;
+  final String? handoffOtp;
+  final String? receiptPhotoUrl;
   final double totalAmount;
   final double vendorAmountZmw;
   final double deliveryFeeZmw;
@@ -186,8 +237,15 @@ class Order {
     required this.vendorId,
     this.batchId,
     this.riderId,
+    this.orderType = OrderType.catalog,
     required this.status,
     this.deliveryStatus = DeliveryStatus.pending,
+    this.pickupInstructions,
+    this.dropoffInstructions,
+    this.declaredValueZmw,
+    this.recipientPhone,
+    this.handoffOtp,
+    this.receiptPhotoUrl,
     required this.totalAmount,
     double? vendorAmountZmw,
     this.deliveryFeeZmw = 0,
@@ -229,8 +287,15 @@ class Order {
         _toOptionalString(json['batch_id']) ??
         _toOptionalString(json['order_batch_id']),
     riderId: _toOptionalString(json['rider_id']),
+    orderType: _orderTypeFromJson(json['order_type']),
     status: _orderStatusFromJson(json['status']),
     deliveryStatus: _deliveryStatusFromJson(json['delivery_status']),
+    pickupInstructions: _toOptionalString(json['pickup_instructions']),
+    dropoffInstructions: _toOptionalString(json['dropoff_instructions']),
+    declaredValueZmw: _toOptionalDouble(json['declared_value_zmw']),
+    recipientPhone: _toOptionalString(json['recipient_phone']),
+    handoffOtp: _toOptionalString(json['handoff_otp']),
+    receiptPhotoUrl: _toOptionalString(json['receipt_photo_url']),
     totalAmount: _toDouble(json['total_amount'] ?? json['total_zmw']),
     vendorAmountZmw: _toDouble(
       json['vendor_amount_zmw'] ??
@@ -289,8 +354,15 @@ class Order {
     'vendor_id': vendorId,
     'batch_id': batchId,
     'rider_id': riderId,
+    'order_type': orderTypeDbName(orderType),
     'status': _orderStatusDbName(status),
     'delivery_status': deliveryStatusDbName(deliveryStatus),
+    'pickup_instructions': pickupInstructions,
+    'dropoff_instructions': dropoffInstructions,
+    'declared_value_zmw': declaredValueZmw,
+    'recipient_phone': recipientPhone,
+    'handoff_otp': handoffOtp,
+    'receipt_photo_url': receiptPhotoUrl,
     'total_amount': totalAmount,
     'vendor_amount_zmw': vendorAmountZmw,
     'delivery_fee': deliveryFeeZmw,
