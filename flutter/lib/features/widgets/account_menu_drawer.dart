@@ -13,6 +13,8 @@ class AccountMenuDrawer extends ConsumerWidget {
     this.onHome,
     this.onOrders,
     this.onCart,
+    this.onUnlistedStore,
+    this.onHomeToHome,
   });
 
   final UserRole role;
@@ -20,6 +22,8 @@ class AccountMenuDrawer extends ConsumerWidget {
   final VoidCallback? onHome;
   final VoidCallback? onOrders;
   final VoidCallback? onCart;
+  final VoidCallback? onUnlistedStore;
+  final VoidCallback? onHomeToHome;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -115,6 +119,26 @@ class AccountMenuDrawer extends ConsumerWidget {
                 onTap: () {
                   Navigator.of(context).pop();
                   onCart!();
+                },
+              ),
+            if (onUnlistedStore != null)
+              ListTile(
+                leading: const Icon(Icons.store_mall_directory_outlined),
+                title: const Text('Unlisted store pickup'),
+                subtitle: const Text('Buy from any local shop'),
+                onTap: () {
+                  Navigator.of(context).pop();
+                  onUnlistedStore!();
+                },
+              ),
+            if (onHomeToHome != null)
+              ListTile(
+                leading: const Icon(Icons.home_outlined),
+                title: const Text('Home-to-home delivery'),
+                subtitle: const Text('Send a parcel between pins'),
+                onTap: () {
+                  Navigator.of(context).pop();
+                  onHomeToHome!();
                 },
               ),
             ListTile(

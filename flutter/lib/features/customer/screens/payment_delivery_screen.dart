@@ -39,7 +39,12 @@ extension CustomerPaymentMethodLabel on CustomerPaymentMethod {
 }
 
 class PaymentDeliveryScreen extends ConsumerStatefulWidget {
-  const PaymentDeliveryScreen({super.key});
+  const PaymentDeliveryScreen({
+    super.key,
+    this.initialOrderType = OrderType.catalog,
+  });
+
+  final OrderType initialOrderType;
 
   @override
   ConsumerState<PaymentDeliveryScreen> createState() =>
@@ -83,9 +88,14 @@ class _PaymentDeliveryScreenState extends ConsumerState<PaymentDeliveryScreen> {
   @override
   void initState() {
     super.initState();
+    _orderType = widget.initialOrderType;
     _draftStore = ref.read(deliveryDraftStoreProvider);
     unawaited(_initializeDeliveryForm());
-    unawaited(_loadVendorPickupLocations());
+    if (ref.read(cartProvider).isNotEmpty || _orderType == OrderType.catalog) {
+      unawaited(_loadVendorPickupLocations());
+    } else {
+      _loadingPickupLocations = false;
+    }
   }
 
   Future<void> _initializeDeliveryForm() async {
@@ -575,8 +585,16 @@ class _PaymentDeliveryScreenState extends ConsumerState<PaymentDeliveryScreen> {
     final quote = _quoteFor(_location);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Payment & delivery')),
-      body: cart.isEmpty
+      appBar: AppBar(
+        title: Text(
+          switch (_orderType) {
+            OrderType.catalog => 'Payment & delivery',
+            OrderType.externalMerchant => 'Unlisted store pickup',
+            OrderType.peerToPeer => 'Home-to-home delivery',
+          },
+        ),
+      ),
+      body: cart.isEmpty && _orderType == OrderType.catalog
           ? const Center(child: Text('Your selection is empty.'))
           : ListView(
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -626,26 +644,60 @@ class _PaymentDeliveryScreenState extends ConsumerState<PaymentDeliveryScreen> {
                       child: Card(
                         child: Padding(
                           padding: const EdgeInsets.all(14),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Your items',
-                                style: Theme.of(context).textTheme.titleSmall,
-                              ),
-                              const SizedBox(height: 8),
-                              for (final item in cart.values) ...[
-                                Text('${item.quantity} × ${item.product.name}'),
-                                if (item.selectedOptions.isNotEmpty)
-                                  Padding(
-                                    padding: const EdgeInsets.only(left: 8),
-                                    child: SelectedOptionsView(
-                                      options: item.selectedOptions,
+                          child: cart.isEmpty
+                              ? Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Your catalog cart is empty',
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.titleSmall,
                                     ),
-                                  ),
-                              ],
-                            ],
-                          ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      'Add items from local stores, or switch to Unlisted store or Home-to-home.',
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.bodySmall,
+                                    ),
+                                    const SizedBox(height: 10),
+                                    OutlinedButton.icon(
+                                      onPressed: () =>
+                                          Navigator.of(context).maybePop(),
+                                      icon: const Icon(
+                                        Icons.storefront_outlined,
+                                      ),
+                                      label: const Text('Browse catalog'),
+                                    ),
+                                  ],
+                                )
+                              : Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Your items',
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.titleSmall,
+                                    ),
+                                    const SizedBox(height: 8),
+                                    for (final item in cart.values) ...[
+                                      Text(
+                                        '${item.quantity} × ${item.product.name}',
+                                      ),
+                                      if (item.selectedOptions.isNotEmpty)
+                                        Padding(
+                                          padding: const EdgeInsets.only(
+                                            left: 8,
+                                          ),
+                                          child: SelectedOptionsView(
+                                            options: item.selectedOptions,
+                                          ),
+                                        ),
+                                    ],
+                                  ],
+                                ),
                         ),
                       ),
                     ),
@@ -735,7 +787,8 @@ class _PaymentDeliveryScreenState extends ConsumerState<PaymentDeliveryScreen> {
                     ],
                   ),
                 ],
-                if (_pickupLocationError != null) ...[
+                if (_orderType == OrderType.catalog &&
+                    _pickupLocationError != null) ...[
                   const SizedBox(height: 8),
                   Text(
                     _pickupLocationError!,
@@ -796,13 +849,15 @@ class _PaymentDeliveryScreenState extends ConsumerState<PaymentDeliveryScreen> {
                     ),
                   ),
                 ],
-                if (_loadingPickupLocations) ...[
+                if (_orderType == OrderType.catalog &&
+                    _loadingPickupLocations) ...[
                   const SizedBox(height: 8),
                   const LinearProgressIndicator(),
                   const SizedBox(height: 4),
                   const Text('Calculating pickup distance...'),
                 ],
-                if (quote?.hasOutOfZonePickup == true) ...[
+                if (_orderType == OrderType.catalog &&
+                    quote?.hasOutOfZonePickup == true) ...[
                   const SizedBox(height: 8),
                   Text(
                     'Vendor pickup is '
@@ -815,7 +870,8 @@ class _PaymentDeliveryScreenState extends ConsumerState<PaymentDeliveryScreen> {
                     ),
                   ),
                 ],
-                if (quote?.usesFallbackPickup == true) ...[
+                if (_orderType == OrderType.catalog &&
+                    quote?.usesFallbackPickup == true) ...[
                   const SizedBox(height: 6),
                   Text(
                     'Some vendors have no saved pickup pin; their distance uses the Lusaka CMA fallback point.',
@@ -891,65 +947,67 @@ class _PaymentDeliveryScreenState extends ConsumerState<PaymentDeliveryScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 12),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      children: [
-                        _PriceLine(
-                          label: 'Goods · paid to vendor in app',
-                          amount: subtotal,
-                        ),
-                        const SizedBox(height: 8),
-                        if (quote != null) ...[
+                if (_orderType == OrderType.catalog) ...[
+                  const SizedBox(height: 12),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        children: [
                           _PriceLine(
-                            label: 'Estimated route',
-                            amount: quote.estimatedRouteKm,
-                            valueText:
-                                '${quote.estimatedRouteKm.toStringAsFixed(1)} km',
+                            label: 'Goods · paid to vendor in app',
+                            amount: subtotal,
                           ),
                           const SizedBox(height: 8),
+                          if (quote != null) ...[
+                            _PriceLine(
+                              label: 'Estimated route',
+                              amount: quote.estimatedRouteKm,
+                              valueText:
+                                  '${quote.estimatedRouteKm.toStringAsFixed(1)} km',
+                            ),
+                            const SizedBox(height: 8),
+                            _PriceLine(
+                              label: 'Estimated arrival',
+                              amount: quote.estimatedEtaMinutes.toDouble(),
+                              valueText: '${quote.estimatedEtaMinutes} min',
+                            ),
+                            const SizedBox(height: 8),
+                          ],
                           _PriceLine(
-                            label: 'Estimated arrival',
-                            amount: quote.estimatedEtaMinutes.toDouble(),
-                            valueText: '${quote.estimatedEtaMinutes} min',
+                            label: 'Standard distance delivery',
+                            amount: quote?.baseAndDistanceDeliveryFeeZmw ?? 0,
+                            isLoading: quote == null,
                           ),
-                          const SizedBox(height: 8),
-                        ],
-                        _PriceLine(
-                          label: 'Standard distance delivery',
-                          amount: quote?.baseAndDistanceDeliveryFeeZmw ?? 0,
-                          isLoading: quote == null,
-                        ),
-                        if (quote?.hasOutOfZonePickup == true) ...[
-                          const SizedBox(height: 8),
-                          _PriceLine(
-                            label: 'Extra out-of-zone pickup',
-                            amount: quote!.outOfZonePickupFeeZmw,
-                          ),
-                        ],
-                        if (quote != null) ...[
+                          if (quote?.hasOutOfZonePickup == true) ...[
+                            const SizedBox(height: 8),
+                            _PriceLine(
+                              label: 'Extra out-of-zone pickup',
+                              amount: quote!.outOfZonePickupFeeZmw,
+                            ),
+                          ],
+                          if (quote != null) ...[
+                            const Divider(height: 22),
+                            _PriceLine(
+                              label: 'Rider fee · pay separately outside app',
+                              amount: quote.totalDeliveryFeeZmw,
+                              isTotal: true,
+                            ),
+                          ],
                           const Divider(height: 22),
                           _PriceLine(
-                            label: 'Rider fee · pay separately outside app',
-                            amount: quote.totalDeliveryFeeZmw,
+                            label: 'In-app goods payment',
+                            amount: subtotal,
                             isTotal: true,
                           ),
                         ],
-                        const Divider(height: 22),
-                        _PriceLine(
-                          label: 'In-app goods payment',
-                          amount: subtotal,
-                          isTotal: true,
-                        ),
-                      ],
+                      ),
                     ),
                   ),
-                ),
+                ],
               ],
             ),
-      bottomNavigationBar: cart.isEmpty
+      bottomNavigationBar: cart.isEmpty && _orderType == OrderType.catalog
           ? null
           : DecoratedBox(
               decoration: BoxDecoration(

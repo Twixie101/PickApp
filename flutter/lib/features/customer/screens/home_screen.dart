@@ -9,6 +9,7 @@ import 'package:pickapp/features/customer/screens/payment_delivery_screen.dart';
 import 'package:pickapp/features/customer/screens/stores_screen.dart';
 import 'package:pickapp/features/customer/widgets/product_variant_options.dart';
 import 'package:pickapp/features/widgets/account_menu_drawer.dart';
+import 'package:pickapp/shared/models/order_model.dart';
 import 'package:pickapp/shared/models/user_model.dart';
 import 'package:pickapp/shared/widgets/pickapp_truck_loader.dart';
 import 'package:pickapp/shared/errors/app_failure.dart';
@@ -57,6 +58,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         onCart: () => Navigator.of(
           context,
         ).push(MaterialPageRoute<void>(builder: (_) => const CartScreen())),
+        onUnlistedStore: () => _openOrderMode(OrderType.externalMerchant),
+        onHomeToHome: () => _openOrderMode(OrderType.peerToPeer),
       ),
       appBar: AppBar(
         title: Image.asset(
@@ -163,6 +166,31 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 ],
                                 onChanged: (value) =>
                                     setState(() => _query = value.trim()),
+                              ),
+                              const SizedBox(height: 12),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _QuickServiceCard(
+                                      icon: Icons.store_mall_directory_outlined,
+                                      title: 'Unlisted store',
+                                      subtitle: 'Shop anywhere',
+                                      onTap: () => _openOrderMode(
+                                        OrderType.externalMerchant,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: _QuickServiceCard(
+                                      icon: Icons.home_outlined,
+                                      title: 'Home-to-home',
+                                      subtitle: 'Send a parcel',
+                                      onTap: () =>
+                                          _openOrderMode(OrderType.peerToPeer),
+                                    ),
+                                  ),
+                                ],
                               ),
                               const SizedBox(height: 12),
                               SizedBox(
@@ -325,6 +353,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     };
   }
 
+  void _openOrderMode(OrderType mode) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PaymentDeliveryScreen(initialOrderType: mode),
+      ),
+    );
+  }
+
   Future<bool> _addToCart(Product product) async {
     final options = await chooseProductOptions(context, product.variantSchema);
     if (!mounted || options == null) return false;
@@ -347,6 +383,72 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   void _openPayment() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => const PaymentDeliveryScreen()),
+    );
+  }
+}
+
+class _QuickServiceCard extends StatelessWidget {
+  const _QuickServiceCard({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: colorScheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(
+                  icon,
+                  size: 18,
+                  color: colorScheme.onPrimaryContainer,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelLarge,
+                    ),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelSmall,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
