@@ -4,6 +4,7 @@ import 'package:pickapp/features/customer/models/cart_actions.dart';
 import 'package:pickapp/features/auth/providers/auth_provider.dart';
 import 'package:pickapp/features/customer/providers/customer_providers.dart';
 import 'package:pickapp/features/customer/screens/cart_screen.dart';
+import 'package:pickapp/features/customer/screens/custom_delivery_screen.dart';
 import 'package:pickapp/features/customer/screens/customer_orders_screen.dart';
 import 'package:pickapp/features/customer/screens/payment_delivery_screen.dart';
 import 'package:pickapp/features/customer/screens/stores_screen.dart';
@@ -356,7 +357,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   void _openOrderMode(OrderType mode) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => PaymentDeliveryScreen(initialOrderType: mode),
+        builder: (_) => CustomDeliveryScreen(initialMode: mode),
       ),
     );
   }
