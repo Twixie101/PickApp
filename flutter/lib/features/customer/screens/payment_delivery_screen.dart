@@ -597,7 +597,9 @@ class _PaymentDeliveryScreenState extends ConsumerState<PaymentDeliveryScreen> {
                   const SizedBox(height: 12),
                 ],
                 Text(
-                  'Where should we deliver?',
+                  _orderType == OrderType.peerToPeer
+                      ? 'Home-to-home delivery'
+                      : 'Where should we deliver?',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 const SizedBox(height: 6),
@@ -607,174 +609,72 @@ class _PaymentDeliveryScreenState extends ConsumerState<PaymentDeliveryScreen> {
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    ChoiceChip(
-                      label: const Text('Catalog'),
-                      selected: _orderType == OrderType.catalog,
-                      onSelected: _submitting
-                          ? null
-                          : (_) =>
-                                setState(() => _orderType = OrderType.catalog),
-                    ),
-                    ChoiceChip(
-                      label: const Text('Unlisted store'),
-                      selected: _orderType == OrderType.externalMerchant,
-                      onSelected: _submitting
-                          ? null
-                          : (_) => setState(
-                              () => _orderType = OrderType.externalMerchant,
-                            ),
-                    ),
-                    ChoiceChip(
-                      label: const Text('Home-to-home'),
-                      selected: _orderType == OrderType.peerToPeer,
-                      onSelected: _submitting
-                          ? null
-                          : (_) => setState(
-                              () => _orderType = OrderType.peerToPeer,
-                            ),
-                    ),
-                  ],
+                const SizedBox(height: 10),
+                _OrderModeSelector(
+                  selected: _orderType,
+                  enabled: !_submitting,
+                  onChanged: (mode) => setState(() => _orderType = mode),
                 ),
-                if (_orderType == OrderType.externalMerchant) ...[
-                  const SizedBox(height: 12),
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            'Unlisted store pickup (preview)',
-                            style: Theme.of(context).textTheme.titleSmall,
-                          ),
-                          const SizedBox(height: 10),
-                          TextField(
-                            controller: _shopNameController,
-                            decoration: const InputDecoration(
-                              labelText: 'Shop name',
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          TextField(
-                            controller: _pickupInstructionsController,
-                            decoration: const InputDecoration(
-                              labelText: 'Store landmark / directions',
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          TextField(
-                            controller: _externalItemsController,
-                            maxLines: 3,
-                            decoration: const InputDecoration(
-                              labelText: 'Items to buy (free text)',
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          TextField(
-                            controller: _declaredValueController,
-                            keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true,
-                            ),
-                            decoration: const InputDecoration(
-                              labelText: 'Estimated budget ceiling (ZMW)',
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            'Store pin (pickup_geom) and geo-tagged receipt upload are required before final escrow reconciliation.',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-                if (_orderType == OrderType.peerToPeer) ...[
-                  const SizedBox(height: 12),
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            'Home-to-home delivery (preview)',
-                            style: Theme.of(context).textTheme.titleSmall,
-                          ),
-                          const SizedBox(height: 10),
-                          TextField(
-                            controller: _pickupInstructionsController,
-                            decoration: const InputDecoration(
-                              labelText: 'Pickup compound / plot & directions',
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          TextField(
-                            controller: _dropoffInstructionsController,
-                            decoration: const InputDecoration(
-                              labelText: 'Dropoff instructions',
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          TextField(
-                            controller: _recipientPhoneController,
-                            keyboardType: TextInputType.phone,
-                            decoration: const InputDecoration(
-                              labelText: 'Recipient phone number',
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          TextField(
-                            controller: _declaredValueController,
-                            keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true,
-                            ),
-                            decoration: const InputDecoration(
-                              labelText: 'Declared value (ZMW)',
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            'Requires geo-tagged pickup photo plus dropoff photo or 4-digit handoff OTP. No-show wait/return applies if recipient is unreachable.',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 12),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Your items',
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
-                        const SizedBox(height: 8),
-                        for (final item in cart.values) ...[
-                          Text('${item.quantity} × ${item.product.name}'),
-                          if (item.selectedOptions.isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(left: 8),
-                              child: SelectedOptionsView(
-                                options: item.selectedOptions,
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  child: switch (_orderType) {
+                    OrderType.catalog => Padding(
+                      key: const ValueKey(OrderType.catalog),
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Your items',
+                                style: Theme.of(context).textTheme.titleSmall,
                               ),
-                            ),
-                        ],
-                      ],
+                              const SizedBox(height: 8),
+                              for (final item in cart.values) ...[
+                                Text('${item.quantity} × ${item.product.name}'),
+                                if (item.selectedOptions.isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.only(left: 8),
+                                    child: SelectedOptionsView(
+                                      options: item.selectedOptions,
+                                    ),
+                                  ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
+                    OrderType.externalMerchant => Padding(
+                      key: const ValueKey(OrderType.externalMerchant),
+                      padding: const EdgeInsets.only(top: 10),
+                      child: _ExternalMerchantCard(
+                        shopNameController: _shopNameController,
+                        pickupInstructionsController:
+                            _pickupInstructionsController,
+                        externalItemsController: _externalItemsController,
+                        budgetController: _declaredValueController,
+                      ),
+                    ),
+                    OrderType.peerToPeer => Padding(
+                      key: const ValueKey(OrderType.peerToPeer),
+                      padding: const EdgeInsets.only(top: 10),
+                      child: _PeerToPeerCard(
+                        pickupInstructionsController:
+                            _pickupInstructionsController,
+                        dropoffInstructionsController:
+                            _dropoffInstructionsController,
+                        recipientPhoneController: _recipientPhoneController,
+                        declaredValueController: _declaredValueController,
+                      ),
+                    ),
+                  },
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
                 TextField(
                   controller: _addressController,
                   onChanged: _onAddressChanged,
@@ -1087,7 +987,14 @@ class _PaymentDeliveryScreenState extends ConsumerState<PaymentDeliveryScreen> {
                           ),
                         )
                       : Text(
-                          'Pay vendor and request rider · K ${subtotal.toStringAsFixed(2)}',
+                          switch (_orderType) {
+                            OrderType.catalog =>
+                              'Pay vendor and request rider · K ${subtotal.toStringAsFixed(2)}',
+                            OrderType.externalMerchant =>
+                              'Request unlisted store pickup (coming soon)',
+                            OrderType.peerToPeer =>
+                              'Request home-to-home delivery (coming soon)',
+                          },
                           textAlign: TextAlign.center,
                           style: Theme.of(context).textTheme.titleSmall
                               ?.copyWith(
@@ -1101,6 +1008,277 @@ class _PaymentDeliveryScreenState extends ConsumerState<PaymentDeliveryScreen> {
                 ),
               ),
             ),
+    );
+  }
+}
+
+class _OrderModeSelector extends StatelessWidget {
+  const _OrderModeSelector({
+    required this.selected,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final OrderType selected;
+  final bool enabled;
+  final ValueChanged<OrderType> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final options = [
+      (OrderType.catalog, 'Catalog', Icons.storefront_outlined),
+      (OrderType.externalMerchant, 'Unlisted store', Icons.shopping_bag_outlined),
+      (OrderType.peerToPeer, 'Home-to-home', Icons.home_outlined),
+    ];
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final (mode, label, icon) in options)
+          ChoiceChip(
+            avatar: Icon(
+              icon,
+              size: 18,
+              color: selected == mode
+                  ? Theme.of(context).colorScheme.onPrimary
+                  : Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+            label: Text(label),
+            showCheckmark: false,
+            selected: selected == mode,
+            onSelected: enabled ? (_) => onChanged(mode) : null,
+          ),
+      ],
+    );
+  }
+}
+
+class _ModeCardHeader extends StatelessWidget {
+  const _ModeCardHeader({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: colorScheme.primaryContainer,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(icon, size: 20, color: colorScheme.onPrimaryContainer),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: theme.textTheme.titleMedium),
+              const SizedBox(height: 2),
+              Text(subtitle, style: theme.textTheme.bodySmall),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ModeInfoCallout extends StatelessWidget {
+  const _ModeInfoCallout({required this.icon, required this.message});
+
+  final IconData icon;
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: colorScheme.outlineVariant),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 18, color: colorScheme.onSurfaceVariant),
+          const SizedBox(width: 10),
+          Expanded(child: Text(message, style: theme.textTheme.bodySmall)),
+        ],
+      ),
+    );
+  }
+}
+
+class _ExternalMerchantCard extends StatelessWidget {
+  const _ExternalMerchantCard({
+    required this.shopNameController,
+    required this.pickupInstructionsController,
+    required this.externalItemsController,
+    required this.budgetController,
+  });
+
+  final TextEditingController shopNameController;
+  final TextEditingController pickupInstructionsController;
+  final TextEditingController externalItemsController;
+  final TextEditingController budgetController;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const _ModeCardHeader(
+              icon: Icons.shopping_bag_outlined,
+              title: 'Unlisted store pickup',
+              subtitle: 'Tell us where to shop and what to buy.',
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: shopNameController,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(
+                labelText: 'Shop name',
+                prefixIcon: Icon(Icons.store_outlined),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: pickupInstructionsController,
+              decoration: const InputDecoration(
+                labelText: 'Landmark or directions',
+                prefixIcon: Icon(Icons.signpost_outlined),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: externalItemsController,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                labelText: 'Items to buy',
+                hintText: 'List items, brands, sizes, or quantities',
+                alignLabelWithHint: true,
+                prefixIcon: Padding(
+                  padding: EdgeInsets.only(bottom: 44),
+                  child: Icon(Icons.list_alt_outlined),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: budgetController,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(
+                labelText: 'Estimated budget ceiling',
+                prefixText: 'K ',
+                prefixIcon: Icon(Icons.account_balance_wallet_outlined),
+              ),
+            ),
+            const SizedBox(height: 14),
+            const _ModeInfoCallout(
+              icon: Icons.receipt_long_outlined,
+              message:
+                  'Your rider pins the store and uploads a geo-tagged receipt photo before final escrow reconciliation.',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PeerToPeerCard extends StatelessWidget {
+  const _PeerToPeerCard({
+    required this.pickupInstructionsController,
+    required this.dropoffInstructionsController,
+    required this.recipientPhoneController,
+    required this.declaredValueController,
+  });
+
+  final TextEditingController pickupInstructionsController;
+  final TextEditingController dropoffInstructionsController;
+  final TextEditingController recipientPhoneController;
+  final TextEditingController declaredValueController;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const _ModeCardHeader(
+              icon: Icons.home_outlined,
+              title: 'Home-to-home delivery',
+              subtitle: 'Send a parcel directly between two locations.',
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: pickupInstructionsController,
+              decoration: const InputDecoration(
+                labelText: 'Pickup compound / plot & directions',
+                prefixIcon: Icon(Icons.trip_origin_outlined),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: dropoffInstructionsController,
+              decoration: const InputDecoration(
+                labelText: 'Drop-off instructions',
+                prefixIcon: Icon(Icons.flag_outlined),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: recipientPhoneController,
+              keyboardType: TextInputType.phone,
+              decoration: const InputDecoration(
+                labelText: 'Recipient phone number',
+                prefixIcon: Icon(Icons.phone_outlined),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: declaredValueController,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(
+                labelText: 'Declared parcel value',
+                prefixText: 'K ',
+                prefixIcon: Icon(Icons.shield_outlined),
+              ),
+            ),
+            const SizedBox(height: 14),
+            const _ModeInfoCallout(
+              icon: Icons.verified_user_outlined,
+              message:
+                  'Includes geo-tagged pickup photo plus drop-off photo or a 4-digit handoff code. A wait-and-return path applies if the recipient is unreachable.',
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

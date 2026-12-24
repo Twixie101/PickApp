@@ -1441,55 +1441,95 @@ class _RiderActionState extends ConsumerState<_RiderAction> {
                   title: 'Waiting for delivery confirmation',
                   message: 'The customer will confirm the drop-off photo.',
                 ),
-              if (order.orderType == OrderType.externalMerchant) ...[
+              if (order.orderType != OrderType.catalog) ...[
+                const SizedBox(height: 14),
+                const Divider(),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Icon(
+                      order.orderType == OrderType.externalMerchant
+                          ? Icons.receipt_long_outlined
+                          : Icons.verified_user_outlined,
+                      size: 18,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        order.orderType == OrderType.externalMerchant
+                            ? 'Store receipt verification'
+                            : 'Parcel handoff checks',
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: _isUpdating
-                      ? null
-                      : () => ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Geo-tagged receipt upload stub: wire to receipt_photo_url.',
-                            ),
-                          ),
-                        ),
-                  icon: const Icon(Icons.receipt_long_outlined),
-                  label: Text(
+                if (order.orderType == OrderType.externalMerchant) ...[
+                  Text(
                     order.receiptPhotoUrl?.isNotEmpty == true
-                        ? 'Receipt uploaded'
-                        : 'Upload receipt photo',
+                        ? 'Receipt attached for escrow reconciliation.'
+                        : 'Upload a geo-tagged receipt photo before final escrow reconciliation.',
+                    style: Theme.of(context).textTheme.bodySmall,
                   ),
-                ),
-              ],
-              if (order.orderType == OrderType.peerToPeer) ...[
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: _isUpdating
-                      ? null
-                      : () => ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              '4-digit handoff OTP verification stub.',
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    onPressed: _isUpdating
+                        ? null
+                        : () => ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Receipt upload will be available shortly.',
+                              ),
                             ),
                           ),
-                        ),
-                  icon: const Icon(Icons.pin_outlined),
-                  label: const Text('Verify 4-digit handoff OTP'),
-                ),
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: _isUpdating
-                      ? null
-                      : () => ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'No-show wait / return path stub.',
+                    icon: Icon(
+                      order.receiptPhotoUrl?.isNotEmpty == true
+                          ? Icons.check_circle_outline
+                          : Icons.receipt_long_outlined,
+                    ),
+                    label: Text(
+                      order.receiptPhotoUrl?.isNotEmpty == true
+                          ? 'Receipt uploaded'
+                          : 'Upload receipt photo',
+                    ),
+                  ),
+                ],
+                if (order.orderType == OrderType.peerToPeer) ...[
+                  Text(
+                    'Confirm handoff with a drop-off photo or the recipient’s 4-digit code.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    onPressed: _isUpdating
+                        ? null
+                        : () => ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                '4-digit handoff code verification will be available shortly.',
+                              ),
                             ),
                           ),
-                        ),
-                  icon: const Icon(Icons.assignment_return_outlined),
-                  label: const Text('Recipient no-show / return'),
-                ),
+                    icon: const Icon(Icons.pin_outlined),
+                    label: const Text('Verify 4-digit handoff code'),
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton.icon(
+                    onPressed: _isUpdating
+                        ? null
+                        : () => ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'No-show wait and return flow will be available shortly.',
+                              ),
+                            ),
+                          ),
+                    icon: const Icon(Icons.assignment_return_outlined),
+                    label: const Text('Recipient no-show / return'),
+                  ),
+                ],
               ],
               const SizedBox(height: 8),
               OutlinedButton.icon(
