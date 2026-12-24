@@ -222,74 +222,137 @@ class AppFailure implements Exception {
   }
 
   static AppFailure _fromGoogleSignInException(GoogleSignInException error) {
-    final description = (error.description ?? '').toLowerCase();
-    final details = (error.details?.toString() ?? '').toLowerCase();
-    final combined = '$description $details';
+    final rawDescription = error.description?.trim() ?? '';
+    final rawDetails = error.details?.toString().trim() ?? '';
+    final combined = '$rawDescription $rawDetails'.toLowerCase();
+    final diagnostic = _googleDiagnosticSuffix(error);
+
+    String withDiag(String message) =>
+        diagnostic.isEmpty ? message : '$message ($diagnostic)';
 
     switch (error.code) {
       case GoogleSignInExceptionCode.canceled:
-        return const AppFailure(
-          code: 'google_sign_in_canceled',
-          message: 'Google sign-in was canceled.',
-        );
-      case GoogleSignInExceptionCode.clientConfigurationError:
-        return const AppFailure(
-          code: 'google_sign_in_client_config',
-          message:
-              'Google Sign-In is misconfigured on this build. Verify GOOGLE_WEB_CLIENT_ID and Android OAuth settings.',
-        );
-      case GoogleSignInExceptionCode.providerConfigurationError:
-        return const AppFailure(
-          code: 'google_sign_in_provider_config',
-          message:
-              'Google Sign-In is unavailable on this device. Check Google Play Services and Android OAuth configuration.',
-        );
-      case GoogleSignInExceptionCode.interrupted:
-        return const AppFailure(
-          code: 'google_sign_in_interrupted',
-          message:
-              'Google sign-in was interrupted before completing. Please try again.',
-        );
-      case GoogleSignInExceptionCode.uiUnavailable:
-        return const AppFailure(
-          code: 'google_sign_in_ui_unavailable',
-          message:
-              'Google sign-in prompt could not be opened. Return to PickApp and try again.',
-        );
-      case GoogleSignInExceptionCode.userMismatch:
-        return const AppFailure(
-          code: 'google_sign_in_user_mismatch',
-          message:
-              'Signed-in Google account did not match. Sign out and try again.',
-        );
-      case GoogleSignInExceptionCode.unknownError:
-        if (_isGoogleDeveloperConfigError(combined)) {
+        if (isUserGoogleSignInCancel(error)) {
           return const AppFailure(
+            code: 'google_sign_in_canceled',
+            message: 'Google sign-in was canceled.',
+          );
+        }
+        if (_isGoogleDeveloperConfigError(combined)) {
+          return AppFailure(
             code: 'google_sign_in_developer_config',
-            message:
-                'Google Sign-In OAuth configuration mismatch (check Android package name, SHA-1 fingerprint, and Web Client ID).',
+            message: withDiag(
+              'Google Sign-In OAuth configuration mismatch (check Android package name, SHA-1 fingerprint, and Web Client ID).',
+            ),
+          );
+        }
+        if (_isGoogleReauthFailure(combined)) {
+          return AppFailure(
+            code: 'google_sign_in_reauth_failed',
+            message: withDiag(
+              'Google could not verify this account or app signature. Check Android SHA-1 fingerprint, package name, and Web Client ID, or try another Google account.',
+            ),
           );
         }
         if (combined.contains('no credential available') ||
             combined.contains('no credentials')) {
-          return const AppFailure(
+          return AppFailure(
             code: 'google_sign_in_no_credential',
-            message:
-                'No Google account credential was available on this device. Ensure a Google account is signed in and OAuth SHA-1 matches this build.',
+            message: withDiag(
+              'No Google account credential was available on this device. Ensure a Google account is signed in and OAuth SHA-1 matches this build.',
+            ),
           );
         }
         if (_isNetworkFailure(combined) ||
             combined.contains('network') ||
             combined.contains('timeout')) {
-          return const AppFailure(
+          return AppFailure(
             code: 'auth_network_unavailable',
-            message:
-                'Could not reach Google Sign-In. Check your connection and try again.',
+            message: withDiag(
+              'Could not reach Google Sign-In. Check your connection and try again.',
+            ),
           );
         }
-        return const AppFailure(
+        return AppFailure(
+          code: 'google_sign_in_provider_aborted',
+          message: withDiag(
+            'Google sign-in was aborted before completing.',
+          ),
+        );
+      case GoogleSignInExceptionCode.clientConfigurationError:
+        return AppFailure(
+          code: 'google_sign_in_client_config',
+          message: withDiag(
+            'Google Sign-In is misconfigured on this build. Verify GOOGLE_WEB_CLIENT_ID and Android OAuth settings.',
+          ),
+        );
+      case GoogleSignInExceptionCode.providerConfigurationError:
+        return AppFailure(
+          code: 'google_sign_in_provider_config',
+          message: withDiag(
+            'Google Sign-In is unavailable on this device. Check Google Play Services and Android OAuth configuration.',
+          ),
+        );
+      case GoogleSignInExceptionCode.interrupted:
+        return AppFailure(
+          code: 'google_sign_in_interrupted',
+          message: withDiag(
+            'Google sign-in was interrupted before completing. Please try again.',
+          ),
+        );
+      case GoogleSignInExceptionCode.uiUnavailable:
+        return AppFailure(
+          code: 'google_sign_in_ui_unavailable',
+          message: withDiag(
+            'Google sign-in prompt could not be opened. Return to PickApp and try again.',
+          ),
+        );
+      case GoogleSignInExceptionCode.userMismatch:
+        return AppFailure(
+          code: 'google_sign_in_user_mismatch',
+          message: withDiag(
+            'Signed-in Google account did not match. Sign out and try again.',
+          ),
+        );
+      case GoogleSignInExceptionCode.unknownError:
+        if (_isGoogleDeveloperConfigError(combined)) {
+          return AppFailure(
+            code: 'google_sign_in_developer_config',
+            message: withDiag(
+              'Google Sign-In OAuth configuration mismatch (check Android package name, SHA-1 fingerprint, and Web Client ID).',
+            ),
+          );
+        }
+        if (_isGoogleReauthFailure(combined)) {
+          return AppFailure(
+            code: 'google_sign_in_reauth_failed',
+            message: withDiag(
+              'Google could not verify this account or app signature. Check Android SHA-1 fingerprint, package name, and Web Client ID, or try another Google account.',
+            ),
+          );
+        }
+        if (combined.contains('no credential available') ||
+            combined.contains('no credentials')) {
+          return AppFailure(
+            code: 'google_sign_in_no_credential',
+            message: withDiag(
+              'No Google account credential was available on this device. Ensure a Google account is signed in and OAuth SHA-1 matches this build.',
+            ),
+          );
+        }
+        if (_isNetworkFailure(combined) ||
+            combined.contains('network') ||
+            combined.contains('timeout')) {
+          return AppFailure(
+            code: 'auth_network_unavailable',
+            message: withDiag(
+              'Could not reach Google Sign-In. Check your connection and try again.',
+            ),
+          );
+        }
+        return AppFailure(
           code: 'google_sign_in_failed',
-          message: 'Google sign-in failed. Please try again.',
+          message: withDiag('Google sign-in failed. Please try again.'),
         );
     }
   }
@@ -407,14 +470,6 @@ class AppFailure implements Exception {
     );
   }
 
-  static bool _isGoogleDeveloperConfigError(String text) =>
-      text.contains('28444') ||
-      text.contains('developer console is not set up correctly') ||
-      text.contains('developer_error') ||
-      text.contains('apiexception: 10') ||
-      text.contains('[10]') ||
-      text.contains('status{statuscode=developer_error');
-
   String get actionLabel => switch (action) {
     AppFailureAction.retry => 'Try again',
     AppFailureAction.refreshSession => 'Refresh session',
@@ -423,6 +478,72 @@ class AppFailure implements Exception {
 
   @override
   String toString() => message;
+}
+
+bool _isGoogleDeveloperConfigError(String text) =>
+    text.contains('28444') ||
+    text.contains('developer console is not set up correctly') ||
+    text.contains('developer_error') ||
+    text.contains('apiexception: 10') ||
+    text.contains('[10]') ||
+    text.contains('status{statuscode=developer_error');
+
+bool _isGoogleReauthFailure(String text) =>
+    text.contains('reauth failed') || text.contains('[16]');
+
+/// Returns `true` only when a [GoogleSignInException] represents a genuine
+/// user-initiated cancellation rather than a provider abort wrapped as
+/// [GoogleSignInExceptionCode.canceled] (for example Android Credential
+/// Manager returning `[16] Account reauth failed.` or `[28444]`).
+bool isUserGoogleSignInCancel(GoogleSignInException error) {
+  if (error.code != GoogleSignInExceptionCode.canceled) return false;
+  final desc = error.description?.trim() ?? '';
+  final details = error.details?.toString().trim() ?? '';
+  if (desc.isEmpty && details.isEmpty) return true;
+  final combined = '$desc $details'.toLowerCase();
+  if (_isGoogleDeveloperConfigError(combined) ||
+      _isGoogleReauthFailure(combined) ||
+      combined.contains('no credential') ||
+      combined.contains('network') ||
+      combined.contains('timeout') ||
+      combined.contains('server client') ||
+      combined.contains('client id') ||
+      combined.contains('sha-1') ||
+      combined.contains('provider') ||
+      combined.contains('exception') ||
+      combined.contains('failed') ||
+      combined.contains('error')) {
+    return false;
+  }
+  if (details.isNotEmpty) return false;
+  final lowerDesc = desc.toLowerCase();
+  return lowerDesc.contains('activity is cancelled by the user') ||
+      lowerDesc.contains('activity is canceled by the user') ||
+      lowerDesc.contains('cancelled by the user') ||
+      lowerDesc.contains('canceled by the user') ||
+      lowerDesc.contains('cancelled by user') ||
+      lowerDesc.contains('canceled by user') ||
+      lowerDesc == 'user canceled' ||
+      lowerDesc == 'user cancelled' ||
+      lowerDesc == 'canceled' ||
+      lowerDesc == 'cancelled';
+}
+
+String _googleDiagnosticSuffix(GoogleSignInException error) {
+  final desc = error.description?.trim() ?? '';
+  final details = error.details?.toString().trim() ?? '';
+  final includeDetails =
+      details.isNotEmpty &&
+      (kDebugMode ||
+          (error.code == GoogleSignInExceptionCode.canceled &&
+              !isUserGoogleSignInCancel(error)));
+  final parts = <String>[
+    if (desc.isNotEmpty) desc,
+    if (includeDetails) 'details: $details',
+  ];
+  if (parts.isEmpty) return '';
+  final text = parts.join(' | ');
+  return text.length > 180 ? '${text.substring(0, 180)}...' : text;
 }
 
 bool _isNetworkFailure(String message) =>
@@ -494,12 +615,21 @@ Map<String, Object?> _sanitizeLogContext(Map<String, Object?> context) => {
       'searchRadiusKm',
       'provider',
       'stage',
+      'failedStage',
       'platform',
       'hasWebClientId',
       'webClientIdPrefix',
+      'webClientIdProjectNumber',
       'hasIdToken',
       'useBrowserOAuth',
       'needsOnboarding',
+      'reusedInitialization',
+      'code',
+      'description',
+      'details',
+      'googleSignInCode',
+      'googleSignInDescription',
+      'googleSignInDetails',
     }.contains(entry.key))
       entry.key: entry.value,
 };

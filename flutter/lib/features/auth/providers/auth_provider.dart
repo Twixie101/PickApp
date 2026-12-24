@@ -24,7 +24,10 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
         if (_isAuthOperationInProgress) return;
         final session = data.session;
         if (session == null) {
-          if (mounted) state = const AsyncData(null);
+          if (mounted &&
+              (data.event == AuthChangeEvent.signedOut || !state.hasError)) {
+            state = const AsyncData(null);
+          }
           return;
         }
         try {
@@ -57,6 +60,98 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
   StreamSubscription<AuthState>? _authSub;
   bool _isAuthOperationInProgress = false;
   SupabaseClient get _client => Supabase.instance.client;
+
+  // GoogleSignIn.instance must be initialized exactly once per process.
+  // Keep the matching raw nonce paired with the hashed nonce passed to
+  // initialize() so retries and subsequent sign-ins stay consistent with
+  // Supabase signInWithIdToken nonce verification.
+  static Future<void>? _googleSignInInitFuture;
+  static String? _googleSignInRawNonce;
+  static String? _googleSignInClientId;
+
+  @visibleForTesting
+  static void resetGoogleSignInInitializationForTest() {
+    _googleSignInInitFuture = null;
+    _googleSignInRawNonce = null;
+    _googleSignInClientId = null;
+  }
+
+  @protected
+  String get googleWebClientId =>
+      const String.fromEnvironment('GOOGLE_WEB_CLIENT_ID');
+
+  @protected
+  Future<void> initializeGoogleSignIn({
+    required String serverClientId,
+    required String nonce,
+  }) => GoogleSignIn.instance.initialize(
+    serverClientId: serverClientId,
+    nonce: nonce,
+  );
+
+  @protected
+  Future<String?> authenticateGoogleIdToken() async {
+    final googleAccount = await GoogleSignIn.instance.authenticate(
+      scopeHint: const ['email', 'profile'],
+    );
+    return googleAccount.authentication.idToken;
+  }
+
+  @protected
+  Future<void> signInWithGoogleIdTokenToSupabase({
+    required String idToken,
+    required String nonce,
+  }) => _client.auth.signInWithIdToken(
+    provider: OAuthProvider.google,
+    idToken: idToken,
+    nonce: nonce,
+  );
+
+  @protected
+  Future<UserProfile?> fetchCurrentUserProfile() =>
+      _authService.getCurrentUserProfile();
+
+  @protected
+  bool get hasCurrentSupabaseUser => _client.auth.currentUser != null;
+
+  Future<({String rawNonce, bool reused})> _ensureGoogleSignInInitialized(
+    String webClientId,
+  ) async {
+    final existingFuture = _googleSignInInitFuture;
+    if (existingFuture != null) {
+      await existingFuture;
+      if (_googleSignInClientId != webClientId) {
+        throw const AppFailure(
+          code: 'social_sign_in_config_changed',
+          message:
+              'Google Sign-In was already initialized with a different client ID. Restart PickApp and try again.',
+        );
+      }
+      return (rawNonce: _googleSignInRawNonce!, reused: true);
+    }
+
+    final rawNonce = generateAuthNonce();
+    final hashedNonce = sha256AuthNonce(rawNonce);
+    _googleSignInRawNonce = rawNonce;
+    _googleSignInClientId = webClientId;
+
+    final initFuture = initializeGoogleSignIn(
+      serverClientId: webClientId,
+      nonce: hashedNonce,
+    );
+    _googleSignInInitFuture = initFuture;
+    try {
+      await initFuture;
+      return (rawNonce: rawNonce, reused: false);
+    } catch (_) {
+      if (identical(_googleSignInInitFuture, initFuture)) {
+        _googleSignInInitFuture = null;
+        _googleSignInRawNonce = null;
+        _googleSignInClientId = null;
+      }
+      rethrow;
+    }
+  }
 
   void clearError() {
     if (state.hasError && mounted) {
@@ -249,7 +344,7 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
         return false;
       }
 
-      const webClientId = String.fromEnvironment('GOOGLE_WEB_CLIENT_ID');
+      final webClientId = googleWebClientId.trim();
       if (webClientId.isEmpty) {
         throw const AppFailure(
           code: 'social_sign_in_not_configured',
@@ -259,8 +354,8 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
       }
 
       currentStage = 'initialize_google_sign_in';
-      final rawNonce = generateAuthNonce();
-      final hashedNonce = sha256AuthNonce(rawNonce);
+      final projectNumber = webClientId.split('-').first;
+      final alreadyInitialized = _googleSignInInitFuture != null;
       logAuthDiagnostic(
         operation: 'auth.sign_in_google',
         stage: currentStage,
@@ -268,27 +363,27 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
           'provider': 'google',
           'platform': defaultTargetPlatform.name,
           'hasWebClientId': true,
+          'webClientIdProjectNumber': projectNumber,
           'webClientIdPrefix': webClientId.length > 16
               ? webClientId.substring(0, 16)
               : webClientId,
+          'reusedInitialization': alreadyInitialized,
         },
       );
 
-      await GoogleSignIn.instance.initialize(
-        serverClientId: webClientId,
-        nonce: hashedNonce,
-      );
+      final initResult = await _ensureGoogleSignInInitialized(webClientId);
+      final rawNonce = initResult.rawNonce;
 
       currentStage = 'authenticate_google';
       logAuthDiagnostic(
         operation: 'auth.sign_in_google',
         stage: currentStage,
-        context: {'provider': 'google'},
+        context: {
+          'provider': 'google',
+          'reusedInitialization': initResult.reused,
+        },
       );
-      final googleAccount = await GoogleSignIn.instance.authenticate(
-        scopeHint: const ['email', 'profile'],
-      );
-      final idToken = googleAccount.authentication.idToken;
+      final idToken = await authenticateGoogleIdToken();
       logAuthDiagnostic(
         operation: 'auth.sign_in_google',
         stage: 'id_token_received',
@@ -311,14 +406,13 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
         stage: currentStage,
         context: {'provider': 'google'},
       );
-      await _client.auth.signInWithIdToken(
-        provider: OAuthProvider.google,
+      await signInWithGoogleIdTokenToSupabase(
         idToken: idToken,
         nonce: rawNonce,
       );
 
       currentStage = 'load_profile';
-      final existingProfile = await _authService.getCurrentUserProfile();
+      final existingProfile = await fetchCurrentUserProfile();
       final needsOnboarding = _needsSocialOnboarding(existingProfile);
       logAuthDiagnostic(
         operation: 'auth.sign_in_google',
@@ -334,7 +428,7 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
       }
 
       state = const AsyncData(null);
-      return _client.auth.currentUser != null;
+      return hasCurrentSupabaseUser;
     } catch (error, stack) {
       logAppError(
         error,
@@ -347,18 +441,24 @@ class AuthNotifier extends StateNotifier<AsyncValue<UserProfile?>> {
         },
         includeCauseDetails: true,
       );
-      if (error is GoogleSignInException &&
-          error.code == GoogleSignInExceptionCode.canceled) {
+      if (error is GoogleSignInException) {
+        final isUserCancel = isUserGoogleSignInCancel(error);
         logAuthDiagnostic(
           operation: 'auth.sign_in_google',
-          stage: 'canceled_details',
+          stage: isUserCancel ? 'canceled_by_user' : 'provider_exception',
           context: {
+            'provider': 'google',
+            'failedStage': currentStage,
+            'platform': defaultTargetPlatform.name,
+            'code': error.code.name,
             'description': error.description,
             'details': error.details?.toString(),
           },
         );
-        state = const AsyncData(null);
-        return false;
+        if (isUserCancel) {
+          state = const AsyncData(null);
+          return false;
+        }
       }
       state = AsyncError(AppFailure.from(error), stack);
       return false;

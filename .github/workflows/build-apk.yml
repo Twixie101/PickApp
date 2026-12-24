@@ -61,6 +61,15 @@ jobs:
               "$ANDROID_KEY_ALIAS" \
               "$ANDROID_KEY_PASSWORD" > android/key.properties
             chmod 600 android/key.properties
+            # Verify keystore credentials and print non-secret signing SHA-1 for OAuth checks.
+            signing_info="$(keytool -list -v \
+              -keystore android/upload-keystore.jks \
+              -alias "$ANDROID_KEY_ALIAS" \
+              -storepass "$ANDROID_KEYSTORE_PASSWORD")" || {
+              echo "::error::Failed to read android/upload-keystore.jks with ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS."
+              exit 1
+            }
+            printf '%s\n' "$signing_info" | grep -E "Alias name:|SHA1:|SHA256:" || true
           elif [[ -n "$ANDROID_KEYSTORE_BASE64" ||
                   -n "$ANDROID_KEYSTORE_PASSWORD" ||
                   -n "$ANDROID_KEY_ALIAS" ||
@@ -88,6 +97,10 @@ jobs:
       - name: Build release APK
         env:
           REQUIRE_ANDROID_RELEASE_SIGNING: ${{ github.event_name != 'pull_request' }}
+          ANDROID_KEYSTORE_PATH: ${{ github.event_name != 'pull_request' && 'upload-keystore.jks' || '' }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          ANDROID_KEY_ALIAS: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEY_ALIAS || '' }}
+          ANDROID_KEY_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEY_PASSWORD || '' }}
           GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
           PICKAPP_API_BASE_URL: ${{ vars.PICKAPP_API_BASE_URL || 'https://api-placeholder.pickapp.local' }}
           SUPABASE_URL: ${{ vars.SUPABASE_URL || 'https://alfwbatboisdumplkwve.supabase.co' }}
@@ -104,15 +117,40 @@ jobs:
             echo "::error::SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY are required."
             exit 1
           fi
-          if [[ -z "$GOOGLE_WEB_CLIENT_ID" ]]; then
-            echo "::warning::GOOGLE_WEB_CLIENT_ID is not configured; Google Sign-In may be unavailable."
+          if [[ -z "$GOOGLE_WEB_CLIENT_ID" || "$GOOGLE_WEB_CLIENT_ID" == *"YOUR_GOOGLE_CLIENT_ID"* || "$GOOGLE_WEB_CLIENT_ID" == *"replace-me"* ]]; then
+            echo "::error::GOOGLE_WEB_CLIENT_ID is missing or still set to a placeholder."
+            exit 1
           fi
+          client_project_number="${GOOGLE_WEB_CLIENT_ID%%-*}"
+          echo "Using GOOGLE_WEB_CLIENT_ID project number: ${client_project_number}"
           if [[ -z "$GOOGLE_MAPS_API_KEY" ]]; then
             echo "::warning::GOOGLE_MAPS_API_KEY is not configured; Google Maps tiles will not load."
           fi
           fcm_enabled="false"
           if [[ -f android/app/google-services.json ]]; then
             fcm_enabled="true"
+            python3 - "$client_project_number" <<'PY'
+          import json, sys
+          expected_project = sys.argv[1]
+          with open("android/app/google-services.json", encoding="utf-8") as fh:
+              data = json.load(fh)
+          project_info = data.get("project_info", {})
+          project_number = str(project_info.get("project_number", ""))
+          project_id = project_info.get("project_id", "")
+          print(f"google-services.json project_id={project_id} project_number={project_number}")
+          if project_number and project_number != expected_project:
+              print(f"::error::GOOGLE_WEB_CLIENT_ID project ({expected_project}) does not match google-services.json project_number ({project_number}). Check GitHub variable vars.GOOGLE_WEB_CLIENT_ID.")
+              sys.exit(1)
+          clients = data.get("client", [])
+          android_client = next(
+              (c for c in clients if c.get("client_info", {}).get("android_client_info", {}).get("package_name") == "com.tktech.pickapp"),
+              None,
+          )
+          if android_client is None:
+              print("::warning::google-services.json does not contain package com.tktech.pickapp.")
+          elif not android_client.get("oauth_client"):
+              print("::warning::google-services.json has an empty oauth_client array for com.tktech.pickapp. Confirm Android OAuth SHA-1 is registered in Firebase/GCP.")
+          PY
           fi
           define_args=(
             --dart-define=FCM_ENABLED="$fcm_enabled"

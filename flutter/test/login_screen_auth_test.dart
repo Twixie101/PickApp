@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pickapp/core/theme/app_theme.dart';
 import 'package:pickapp/features/auth/providers/auth_provider.dart';
@@ -328,6 +329,72 @@ void main() {
       googleCompleter.complete(false);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 450));
+
+      ScaffoldMessenger.of(
+        tester.element(find.byType(LoginScreen)),
+      ).clearSnackBars();
+      await tester.pump();
+    },
+  );
+
+  testWidgets(
+    'Sign Up flow surfaces [16] Account reauth failed instead of silent cancel message',
+    (WidgetTester tester) async {
+      const providerAbort = GoogleSignInException(
+        code: GoogleSignInExceptionCode.canceled,
+        description: '[16] Account reauth failed.',
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authProvider.overrideWith(
+              (ref) => _FakeAuthNotifier(
+                ref,
+                onGoogleSignIn: (notifier) async {
+                  notifier.setAuthState(
+                    AsyncError(
+                      AppFailure.from(providerAbort),
+                      StackTrace.current,
+                    ),
+                  );
+                  return false;
+                },
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light,
+            darkTheme: AppTheme.dark,
+            themeMode: ThemeMode.dark,
+            home: LoginScreen(
+              draftStore: SignupDraftStore(storage: _MemoryDraftStorage()),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Join now'));
+      await tester.tap(find.text('Join now'));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Continue with Google'));
+      await tester.tap(find.text('Continue with Google'));
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.byType(LoginScreen), findsOneWidget);
+      expect(find.byType(AppErrorNotice), findsOneWidget);
+      expect(find.text('Google sign-in was canceled.'), findsNothing);
+      expect(
+        find.textContaining('google_sign_in_reauth_failed'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('[16] Account reauth failed.'),
+        findsAtLeastNWidgets(1),
+      );
 
       ScaffoldMessenger.of(
         tester.element(find.byType(LoginScreen)),

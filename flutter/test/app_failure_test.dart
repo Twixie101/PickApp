@@ -239,6 +239,83 @@ void main() {
     expect(disabled.message, contains('Supabase'));
   });
 
+  test('distinguishes genuine Google cancel from provider aborts', () {
+    const emptyCancel = GoogleSignInException(
+      code: GoogleSignInExceptionCode.canceled,
+    );
+    expect(isUserGoogleSignInCancel(emptyCancel), isTrue);
+    expect(AppFailure.from(emptyCancel).code, 'google_sign_in_canceled');
+
+    const userCancel = GoogleSignInException(
+      code: GoogleSignInExceptionCode.canceled,
+      description: 'activity is cancelled by the user.',
+    );
+    expect(isUserGoogleSignInCancel(userCancel), isTrue);
+    expect(AppFailure.from(userCancel).code, 'google_sign_in_canceled');
+
+    const reauthFailure = GoogleSignInException(
+      code: GoogleSignInExceptionCode.canceled,
+      description: '[16] Account reauth failed.',
+    );
+    expect(isUserGoogleSignInCancel(reauthFailure), isFalse);
+    final reauthAppFailure = AppFailure.from(reauthFailure);
+    expect(reauthAppFailure.code, 'google_sign_in_reauth_failed');
+    expect(reauthAppFailure.message, contains('SHA-1'));
+    expect(reauthAppFailure.message, contains('[16] Account reauth failed.'));
+
+    const devConfigCancel = GoogleSignInException(
+      code: GoogleSignInExceptionCode.canceled,
+      description: '[28444] Developer console is not set up correctly.',
+    );
+    expect(isUserGoogleSignInCancel(devConfigCancel), isFalse);
+    expect(
+      AppFailure.from(devConfigCancel).code,
+      'google_sign_in_developer_config',
+    );
+
+    const unknownAbort = GoogleSignInException(
+      code: GoogleSignInExceptionCode.canceled,
+      description: 'Credential provider aborted request',
+      details: 'status=12500',
+    );
+    expect(isUserGoogleSignInCancel(unknownAbort), isFalse);
+    final unknownFailure = AppFailure.from(unknownAbort);
+    expect(unknownFailure.code, 'google_sign_in_provider_aborted');
+    expect(unknownFailure.message, contains('Credential provider aborted'));
+    expect(unknownFailure.message, contains('status=12500'));
+  });
+
+  test('logAuthDiagnostic retains Google Sign-In diagnostic fields', () {
+    final logs = <String>[];
+    final previousDebugPrint = debugPrint;
+    debugPrint = (message, {wrapWidth}) {
+      if (message != null) logs.add(message);
+    };
+    try {
+      logAuthDiagnostic(
+        operation: 'auth.sign_in_google',
+        stage: 'provider_exception',
+        context: {
+          'provider': 'google',
+          'code': 'canceled',
+          'description': '[16] Account reauth failed.',
+          'details': 'status=16',
+          'webClientIdProjectNumber': '35537532087',
+          'reusedInitialization': true,
+        },
+      );
+    } finally {
+      debugPrint = previousDebugPrint;
+    }
+
+    final output = logs.join('\n');
+    expect(output, contains('"code":"canceled"'));
+    expect(output, contains('[16] Account reauth failed.'));
+    expect(output, contains('"details":"status=16"'));
+    expect(output, contains('"webClientIdProjectNumber":"35537532087"'));
+    expect(output, contains('"reusedInitialization":true'));
+  });
+
   test('logs detailed GoogleSignInException and AuthException metadata', () {
     final logs = <String>[];
     final previousDebugPrint = debugPrint;
